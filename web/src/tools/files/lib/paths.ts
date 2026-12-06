@@ -43,3 +43,13 @@ export async function collectDropped(entries: DropEntry[]): Promise<PendingFile[
 export function pickedPath(file: File): string {
   return file.webkitRelativePath || file.name;
 }
+
+export function duplicatePaths(pending: PendingFile[]): string[] {
+  const seen = new Set<string>();
+  const dupes = new Set<string>();
+  for (const { path } of pending) {
+    if (seen.has(path)) dupes.add(path);
+    seen.add(path);
+  }
+  return [...dupes];
+}
