@@ -40,7 +40,8 @@ function Uploader() {
   const input = useRef<HTMLInputElement>(null);
   const dirInput = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<PendingFile[]>([]);
-  const [name, setName] = useState(randomName);
+  const [name, setName] = useState("");
+  const [suggestedName, setSuggestedName] = useState(randomName);
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState(0);
   const upload = useRef<Upload | null>(null);
@@ -49,12 +50,13 @@ function Uploader() {
   const save = useMutation({
     mutationFn: async () => {
       setProgress(0);
-      upload.current = uploadBundle(name, pending, setProgress);
+      upload.current = uploadBundle(name.trim() || suggestedName, pending, setProgress);
       await upload.current.promise;
     },
     onSuccess: async () => {
       setPending([]);
-      setName(randomName());
+      setName("");
+      setSuggestedName(randomName());
       await queryClient.invalidateQueries({ queryKey: bundlesKey });
     },
   });
@@ -182,6 +184,7 @@ function Uploader() {
                 <span className="text-slate-400">Bundle name</span>
                 <input
                   value={name}
+                  placeholder={suggestedName}
                   onChange={(event) => setName(event.target.value)}
                   className="min-w-48 rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 text-slate-100 focus:border-sky-400 focus:outline-none"
                 />
