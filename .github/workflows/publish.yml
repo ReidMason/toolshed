@@ -1,0 +1,17 @@
+name: publish
+
+on:
+  push:
+    branches: [main]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+    paths-ignore: ["docs/**", ".scratch/**", ".claude/**", "**.md"]
+
+jobs:
+  ci:
+    uses: ReidMason/devkit/.github/workflows/ci.yml@v1.1.0
+  publish:
+    needs: ci
+    permissions:
+      contents: read
+      packages: write
+    uses: ReidMason/devkit/.github/workflows/publish.yml@v1.1.0
