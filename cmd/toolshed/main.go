@@ -57,11 +57,22 @@ func run() error {
 		logger.Warn("DATABASE_URL not set, Bundles are kept in memory and lost on restart")
 	}
 
+	var store files.ObjectStore
+	if cfg.S3 != nil {
+		s3, err := files.NewS3Store(ctx, files.S3Config(*cfg.S3))
+		if err != nil {
+			return err
+		}
+		store = s3
+	} else {
+		logger.Warn("S3_ENDPOINT not set, Files are kept in memory and lost on restart")
+	}
+
 	handler, cleanup, err := server.New(ctx, server.Config{
 		Logger:  logger,
 		Assets:  web.Assets(),
 		Version: version,
-		Tools:   server.DefaultTools(repo),
+		Tools:   server.DefaultTools(repo, store),
 	})
 	if err != nil {
 		return err

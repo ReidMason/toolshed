@@ -175,3 +175,27 @@ func (r *Repository) Get(ctx context.Context, id string) (files.Bundle, error) {
 	})
 	return b, err
 }
+
+// Rename changes the Bundle's name, or returns files.ErrBundleNotFound.
+func (r *Repository) Rename(ctx context.Context, id, name string) error {
+	tag, err := r.pool.Exec(ctx, "UPDATE files_bundles SET name = $2 WHERE id = $1", id, name)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return files.ErrBundleNotFound
+	}
+	return nil
+}
+
+// Delete removes the Bundle and its Files, or returns files.ErrBundleNotFound.
+func (r *Repository) Delete(ctx context.Context, id string) error {
+	tag, err := r.pool.Exec(ctx, "DELETE FROM files_bundles WHERE id = $1", id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return files.ErrBundleNotFound
+	}
+	return nil
+}

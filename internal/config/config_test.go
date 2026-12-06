@@ -67,3 +67,33 @@ func TestDatabaseURLIsOptionalAndComesFromEnvironment(t *testing.T) {
 		t.Fatalf("cfg = %+v, err = %v", cfg, err)
 	}
 }
+
+func TestS3IsUnconfiguredWithoutEndpoint(t *testing.T) {
+	cfg, err := config.Load(env(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.S3 != nil {
+		t.Fatalf("S3 = %+v", cfg.S3)
+	}
+}
+
+func TestS3ComesFromEnvironment(t *testing.T) {
+	cfg, err := config.Load(env(map[string]string{
+		"S3_ENDPOINT": "rustfs:9000", "S3_BUCKET": "files", "S3_ACCESS_KEY": "a", "S3_SECRET_KEY": "s", "S3_USE_SSL": "true",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := config.S3{Endpoint: "rustfs:9000", Bucket: "files", AccessKey: "a", SecretKey: "s", UseSSL: true}
+	if cfg.S3 == nil || *cfg.S3 != want {
+		t.Fatalf("S3 = %+v", cfg.S3)
+	}
+}
+
+func TestS3EndpointRequiresCredentialsAndBucket(t *testing.T) {
+	_, err := config.Load(env(map[string]string{"S3_ENDPOINT": "rustfs:9000"}))
+	if err == nil || !strings.Contains(err.Error(), "S3_BUCKET") {
+		t.Fatalf("err = %v", err)
+	}
+}

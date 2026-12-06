@@ -162,3 +162,57 @@ func TestGetUnknownIDReturnsErrBundleNotFound(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestRenameChangesOnlyTheName(t *testing.T) {
+	repo := openRepo(t)
+	ctx := context.Background()
+	want := bundle("b1", "brave-otter", time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), "a.txt", "b.txt")
+	if err := repo.Create(ctx, want); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Rename(ctx, "b1", "renamed"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.Get(ctx, "b1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "renamed" || len(got.Files) != 2 || !got.CreatedAt.Equal(want.CreatedAt) {
+		t.Fatalf("bundle = %+v", got)
+	}
+}
+
+func TestRenameUnknownIDReturnsErrBundleNotFound(t *testing.T) {
+	repo := openRepo(t)
+	if err := repo.Rename(context.Background(), "missing", "x"); !errors.Is(err, files.ErrBundleNotFound) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestDeleteRemovesBundleAndItsFiles(t *testing.T) {
+	repo := openRepo(t)
+	ctx := context.Background()
+	if err := repo.Create(ctx, bundle("b1", "one", time.Now(), "a.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Create(ctx, bundle("b2", "two", time.Now(), "a.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Delete(ctx, "b1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.Get(ctx, "b1"); !errors.Is(err, files.ErrBundleNotFound) {
+		t.Fatalf("err = %v", err)
+	}
+	got, err := repo.Get(ctx, "b2")
+	if err != nil || len(got.Files) != 1 {
+		t.Fatalf("b2 = %+v, err = %v", got, err)
+	}
+}
+
+func TestDeleteUnknownIDReturnsErrBundleNotFound(t *testing.T) {
+	repo := openRepo(t)
+	if err := repo.Delete(context.Background(), "missing"); !errors.Is(err, files.ErrBundleNotFound) {
+		t.Fatalf("err = %v", err)
+	}
+}

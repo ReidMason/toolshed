@@ -13,13 +13,16 @@ type Tool interface {
 }
 
 // DefaultTools returns the backend tools shipped with the application.
-// A nil repo falls back to the in-memory Bundle repository.
-func DefaultTools(repo files.Repository) []Tool {
+// A nil repo or store falls back to in-memory storage.
+func DefaultTools(repo files.Repository, store files.ObjectStore) []Tool {
 	if repo == nil {
 		repo = files.NewMemoryRepository()
 	}
+	if store == nil {
+		store = files.NewMemoryStore()
+	}
 	return []Tool{
-		files.New(files.NewMemoryStore(), repo),
+		files.New(store, repo),
 	}
 }
 
