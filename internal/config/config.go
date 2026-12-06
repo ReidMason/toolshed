@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net"
 	"strconv"
+
+	"github.com/ReidMason/toolshed/internal/tools/files"
 )
 
 type Config struct {
@@ -15,16 +17,7 @@ type Config struct {
 	// DatabaseURL is a Postgres connection string; empty means in-memory storage.
 	DatabaseURL string
 	// S3 is nil when S3_ENDPOINT is unset, in which case Files are kept in memory.
-	S3 *S3
-}
-
-type S3 struct {
-	Endpoint  string
-	Bucket    string
-	AccessKey string
-	SecretKey string
-	Region    string
-	UseSSL    bool
+	S3 *files.S3Config
 }
 
 const defaultListenAddr = ":8080"
@@ -53,7 +46,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	cfg.DatabaseURL = getenv("DATABASE_URL")
 	if v := getenv("S3_ENDPOINT"); v != "" {
-		s3 := S3{Endpoint: v, Bucket: getenv("S3_BUCKET"), AccessKey: getenv("S3_ACCESS_KEY"),
+		s3 := files.S3Config{Endpoint: v, Bucket: getenv("S3_BUCKET"), AccessKey: getenv("S3_ACCESS_KEY"),
 			SecretKey: getenv("S3_SECRET_KEY"), Region: getenv("S3_REGION")}
 		if s3.Bucket == "" || s3.AccessKey == "" || s3.SecretKey == "" {
 			errs = append(errs, errors.New("S3_BUCKET, S3_ACCESS_KEY and S3_SECRET_KEY are required when S3_ENDPOINT is set (see README)"))

@@ -59,7 +59,7 @@ func run() error {
 
 	var store files.ObjectStore
 	if cfg.S3 != nil {
-		s3, err := files.NewS3Store(ctx, files.S3Config(*cfg.S3))
+		s3, err := files.NewS3Store(ctx, *cfg.S3)
 		if err != nil {
 			return err
 		}

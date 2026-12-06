@@ -3,6 +3,7 @@ import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { deleteBundle, getBundle, renameBundle } from "@/api/sdk.gen";
+import { bundlesKey } from "@/tools/files/lib/queryKeys";
 import { bundleZipUrl, fileDownloadUrl } from "@/tools/files/lib/downloadUrl";
 import { formatSize } from "@/tools/files/lib/size";
 import { NotFound } from "@/pages/NotFound";
@@ -17,7 +18,7 @@ function BundleActions({ id, name }: { id: string; name: string }) {
     },
     onSuccess: async () => {
       setDraft(null);
-      await queryClient.invalidateQueries({ queryKey: ["files", "bundles"] });
+      await queryClient.invalidateQueries({ queryKey: bundlesKey });
     },
   });
 
@@ -26,7 +27,7 @@ function BundleActions({ id, name }: { id: string; name: string }) {
       await deleteBundle({ path: { id }, throwOnError: true });
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["files", "bundles"] });
+      await queryClient.invalidateQueries({ queryKey: bundlesKey });
       window.location.assign("/files");
     },
   });
@@ -76,7 +77,7 @@ function BundleActions({ id, name }: { id: string; name: string }) {
 export function BundlePage() {
   const { id } = useParams({ from: "/files/$id" });
   const { data, error, isPending } = useQuery({
-    queryKey: ["files", "bundles", id],
+    queryKey: [...bundlesKey, id],
     retry: false,
     queryFn: async () => {
       const { data, response } = await getBundle({ path: { id } });

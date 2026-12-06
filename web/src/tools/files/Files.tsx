@@ -2,24 +2,22 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
-import { createBundle, listBundles } from "@/api/sdk.gen";
-import { type DropEntry, type PendingFile, collectDropped, pickedPath } from "@/tools/files/lib/paths";
+import { listBundles } from "@/api/sdk.gen";
+import {
+  type DropEntry,
+  type PendingFile,
+  collectDropped,
+  duplicatePaths,
+  pickedPath,
+} from "@/tools/files/lib/paths";
 import { formatSize } from "@/tools/files/lib/size";
+import { type Upload, UploadCancelled, UploadError, uploadBundle } from "@/tools/files/lib/uploadBundle";
+import { bundlesKey } from "@/tools/files/lib/queryKeys";
 
-const bundlesKey = ["files", "bundles"];
-
-function duplicatePathsOf(error: unknown): string[] | null {
-  if (typeof error !== "object" || error === null || !("paths" in error)) return null;
-  const { paths } = error;
-  return Array.isArray(paths) ? paths.map(String) : null;
-}
-
-function SaveError({ error }: { error: unknown }) {
-  const paths = duplicatePathsOf(error);
-  if (!paths) return <p className="text-red-400">Save failed</p>;
+function DuplicateList({ paths }: { paths: string[] }) {
   return (
     <div className="text-red-400">
-      <p>Duplicate paths, nothing was saved:</p>
+      <p>Duplicate paths, nothing will be saved:</p>
       <ul className="list-disc pl-5">
         {paths.map((path) => (
           <li key={path}>{path}</li>
@@ -29,6 +27,12 @@ function SaveError({ error }: { error: unknown }) {
   );
 }
 
+function SaveError({ error }: { error: unknown }) {
+  const paths = error instanceof UploadError ? error.paths : null;
+  if (!paths) return <p className="text-red-400">Save failed</p>;
+  return <DuplicateList paths={paths} />;
+}
+
 function Uploader() {
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
@@ -36,18 +40,15 @@ function Uploader() {
   const [pending, setPending] = useState<PendingFile[]>([]);
   const [name, setName] = useState("");
   const [dragging, setDragging] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const upload = useRef<Upload | null>(null);
+  const duplicates = duplicatePaths(pending);
 
   const save = useMutation({
     mutationFn: async () => {
-      const body = new FormData();
-      body.append("name", name);
-      for (const { file, path } of pending) body.append("file", file, path);
-      const { data } = await createBundle({
-        body: body as never,
-        bodySerializer: (formData: unknown) => formData as FormData,
-        throwOnError: true,
-      });
-      return data;
+      setProgress(0);
+      upload.current = uploadBundle(name, pending, setProgress);
+      await upload.current.promise;
     },
     onSuccess: async () => {
       setPending([]);
@@ -55,6 +56,7 @@ function Uploader() {
       await queryClient.invalidateQueries({ queryKey: bundlesKey });
     },
   });
+  const cancelled = save.error instanceof UploadCancelled;
 
   const addPicked = (files: FileList | null) => {
     if (files) setPending((current) => [...current, ...[...files].map((file) => ({ file, path: pickedPath(file) }))]);
@@ -138,6 +140,7 @@ function Uploader() {
               </li>
             ))}
           </ul>
+          {duplicates.length > 0 && <DuplicateList paths={duplicates} />}
           <div className="flex items-end gap-3">
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-slate-400">Name</span>
@@ -150,16 +153,28 @@ function Uploader() {
             </label>
             <button
               type="button"
-              disabled={save.isPending}
+              disabled={save.isPending || duplicates.length > 0}
               onClick={() => save.mutate()}
               className="rounded bg-sky-600 px-4 py-1 text-white hover:bg-sky-500 disabled:opacity-50"
             >
               {save.isPending ? "Saving" : "Save"}
             </button>
+            {save.isPending && (
+              <button
+                type="button"
+                onClick={() => upload.current?.cancel()}
+                className="rounded border border-slate-700 px-4 py-1 hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+            )}
           </div>
+          {save.isPending && (
+            <progress value={progress} max={1} aria-label="Upload progress" className="w-full" />
+          )}
         </>
       )}
-      {save.isError && <SaveError error={save.error} />}
+      {save.isError && !cancelled && <SaveError error={save.error} />}
     </section>
   );
 }

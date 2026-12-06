@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type DropEntry, collectDropped, pickedPath } from "@/tools/files/lib/paths";
+import { type DropEntry, collectDropped, duplicatePaths, pickedPath } from "@/tools/files/lib/paths";
 
 const fileEntry = (name: string): DropEntry => ({
   isFile: true,
@@ -52,5 +52,17 @@ describe("pickedPath", () => {
 
   it("falls back to the bare filename", () => {
     expect(pickedPath(new File(["x"], "a.txt"))).toBe("a.txt");
+  });
+});
+
+describe("duplicatePaths", () => {
+  const pending = (...paths: string[]) => paths.map((path) => ({ file: new File(["x"], "f"), path }));
+
+  it("lists each repeated path once", () => {
+    expect(duplicatePaths(pending("a", "b/c", "a", "b/c", "a", "ok"))).toEqual(["a", "b/c"]);
+  });
+
+  it("is empty when every path is unique", () => {
+    expect(duplicatePaths(pending("a", "b"))).toEqual([]);
   });
 });
