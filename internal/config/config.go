@@ -11,6 +11,8 @@ type Config struct {
 	ListenAddr string
 	LogLevel   slog.Level
 	LogFormat  string
+	// DatabaseURL is a Postgres connection string; empty means in-memory storage.
+	DatabaseURL string
 }
 
 const defaultListenAddr = ":8080"
@@ -37,6 +39,7 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 		cfg.LogFormat = v
 	}
+	cfg.DatabaseURL = getenv("DATABASE_URL")
 	if err := errors.Join(errs...); err != nil {
 		return Config{}, err
 	}

@@ -22,5 +22,6 @@ Or run the container image on port 8080.
 | `LISTEN_ADDR` | `:8080` | Address the HTTP server listens on |
 | `LOG_LEVEL`  | `info`  | `debug`, `info`, `warn` or `error` |
 | `LOG_FORMAT` | `text`  | `text` or `json`                |
+| `DATABASE_URL` | unset | Postgres connection string for the Files tool; unset keeps Bundles in memory |
 
 There is no in-app authentication.
