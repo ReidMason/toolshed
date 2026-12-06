@@ -9,6 +9,14 @@ export type Health = {
     version: string;
 };
 
+export type DuplicatePaths = {
+    error: string;
+    /**
+     * The relative paths that appear more than once
+     */
+    paths: Array<string>;
+};
+
 export type Bundle = {
     id: string;
     name: string;
@@ -73,7 +81,13 @@ export type CreateBundleErrors = {
      * The upload was malformed or had no Files
      */
     400: unknown;
+    /**
+     * Two or more Files share a relative path; nothing was saved
+     */
+    409: DuplicatePaths;
 };
+
+export type CreateBundleError = CreateBundleErrors[keyof CreateBundleErrors];
 
 export type CreateBundleResponses = {
     /**

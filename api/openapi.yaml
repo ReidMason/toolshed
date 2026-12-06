@@ -56,6 +56,12 @@ paths:
                 $ref: "#/components/schemas/Bundle"
         "400":
           description: The upload was malformed or had no Files
+        "409":
+          description: Two or more Files share a relative path; nothing was saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DuplicatePaths"
 components:
   schemas:
     Health:
@@ -66,6 +72,17 @@ components:
           type: string
         version:
           type: string
+    DuplicatePaths:
+      type: object
+      required: [error, paths]
+      properties:
+        error:
+          type: string
+        paths:
+          type: array
+          description: The relative paths that appear more than once
+          items:
+            type: string
     Bundle:
       type: object
       required: [id, name, fileCount, totalSize, createdAt]
