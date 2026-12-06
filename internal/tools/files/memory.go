@@ -88,3 +88,14 @@ func (r *MemoryRepository) List(context.Context) ([]Bundle, error) {
 	slices.SortStableFunc(out, func(a, b Bundle) int { return b.CreatedAt.Compare(a.CreatedAt) })
 	return out, nil
 }
+
+func (r *MemoryRepository) Get(_ context.Context, id string) (Bundle, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, b := range r.bundles {
+		if b.ID == id {
+			return b, nil
+		}
+	}
+	return Bundle{}, ErrBundleNotFound
+}

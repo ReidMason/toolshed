@@ -56,7 +56,52 @@ paths:
                 $ref: "#/components/schemas/Bundle"
         "400":
           description: The upload was malformed or had no Files
+  /api/files/bundles/{id}:
+    get:
+      operationId: getBundle
+      summary: Get a Bundle with its Files
+      parameters:
+        - $ref: "#/components/parameters/BundleId"
+      responses:
+        "200":
+          description: The Bundle and its Files
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BundleDetail"
+        "404":
+          description: No such Bundle
+  /api/files/bundles/{id}/files/{path}:
+    get:
+      operationId: downloadFile
+      summary: Download a single File
+      parameters:
+        - $ref: "#/components/parameters/BundleId"
+        - name: path
+          in: path
+          required: true
+          description: The File's relative path; may contain slashes
+          schema:
+            type: string
+          allowReserved: true
+      responses:
+        "200":
+          description: The File's bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: No such Bundle or File
 components:
+  parameters:
+    BundleId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
   schemas:
     Health:
       type: object
@@ -83,3 +128,22 @@ components:
         createdAt:
           type: string
           format: date-time
+    BundleDetail:
+      allOf:
+        - $ref: "#/components/schemas/Bundle"
+        - type: object
+          required: [files]
+          properties:
+            files:
+              type: array
+              items:
+                $ref: "#/components/schemas/BundleFile"
+    BundleFile:
+      type: object
+      required: [path, size]
+      properties:
+        path:
+          type: string
+        size:
+          type: integer
+          format: int64

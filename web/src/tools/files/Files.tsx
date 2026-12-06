@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
 import { createBundle, listBundles } from "@/api/sdk.gen";
+import { type DropEntry, type PendingFile, collectDropped, pickedPath } from "@/tools/files/lib/paths";
 import { formatSize } from "@/tools/files/lib/size";
 
 const bundlesKey = ["files", "bundles"];
@@ -9,13 +11,21 @@ const bundlesKey = ["files", "bundles"];
 function Uploader() {
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
-  const [pending, setPending] = useState<File[]>([]);
+  const dirInput = useRef<HTMLInputElement>(null);
+  const [pending, setPending] = useState<PendingFile[]>([]);
   const [name, setName] = useState("");
   const [dragging, setDragging] = useState(false);
 
   const save = useMutation({
     mutationFn: async () => {
-      const { data } = await createBundle({ body: { name, file: pending }, throwOnError: true });
+      const body = new FormData();
+      body.append("name", name);
+      for (const { file, path } of pending) body.append("file", file, path);
+      const { data } = await createBundle({
+        body: body as never,
+        bodySerializer: (formData: unknown) => formData as FormData,
+        throwOnError: true,
+      });
       return data;
     },
     onSuccess: async () => {
@@ -25,8 +35,14 @@ function Uploader() {
     },
   });
 
-  const add = (files: FileList | null) => {
-    if (files) setPending((current) => [...current, ...files]);
+  const addPicked = (files: FileList | null) => {
+    if (files) setPending((current) => [...current, ...[...files].map((file) => ({ file, path: pickedPath(file) }))]);
+  };
+
+  const addDropped = async (items: DataTransferItemList) => {
+    const entries = [...items].flatMap((item) => item.webkitGetAsEntry() ?? []) as unknown as DropEntry[];
+    const dropped = await collectDropped(entries);
+    setPending((current) => [...current, ...dropped]);
   };
 
   return (
@@ -40,13 +56,13 @@ function Uploader() {
         onDrop={(event) => {
           event.preventDefault();
           setDragging(false);
-          add(event.dataTransfer.files);
+          void addDropped(event.dataTransfer.items);
         }}
         className={`flex flex-col items-center gap-2 rounded-lg border-2 border-dashed p-8 ${
           dragging ? "border-sky-400" : "border-slate-700"
         }`}
       >
-        <p className="text-slate-400">Drop files here</p>
+        <p className="text-slate-400">Drop files or a directory here</p>
         <button
           type="button"
           onClick={() => input.current?.click()}
@@ -54,13 +70,30 @@ function Uploader() {
         >
           Choose files
         </button>
+        <button
+          type="button"
+          onClick={() => dirInput.current?.click()}
+          className="rounded border border-slate-700 px-3 py-1 hover:bg-slate-800"
+        >
+          Choose directory
+        </button>
+        <input
+          ref={dirInput}
+          type="file"
+          webkitdirectory=""
+          hidden
+          onChange={(event) => {
+            addPicked(event.target.files);
+            event.target.value = "";
+          }}
+        />
         <input
           ref={input}
           type="file"
           multiple
           hidden
           onChange={(event) => {
-            add(event.target.files);
+            addPicked(event.target.files);
             event.target.value = "";
           }}
         />
@@ -69,13 +102,13 @@ function Uploader() {
       {pending.length > 0 && (
         <>
           <ul className="flex flex-col gap-1">
-            {pending.map((file, index) => (
-              <li key={`${file.name}-${index}`} className="flex items-center gap-3 text-sm">
-                <span className="flex-1 truncate">{file.name}</span>
+            {pending.map(({ file, path }, index) => (
+              <li key={`${path}-${index}`} className="flex items-center gap-3 text-sm">
+                <span className="flex-1 truncate">{path}</span>
                 <span className="text-slate-400">{formatSize(file.size)}</span>
                 <button
                   type="button"
-                  aria-label={`Remove ${file.name}`}
+                  aria-label={`Remove ${path}`}
                   onClick={() => setPending((current) => current.filter((_, i) => i !== index))}
                   className="text-red-400 hover:underline"
                 >
@@ -127,7 +160,9 @@ function BundleList() {
     <ul className="flex flex-col divide-y divide-slate-800 rounded-lg border border-slate-800">
       {data.map((bundle) => (
         <li key={bundle.id} className="flex flex-wrap items-center gap-x-4 px-4 py-2">
-          <span className="flex-1 font-medium">{bundle.name}</span>
+          <Link to="/files/$id" params={{ id: bundle.id }} className="flex-1 font-medium hover:underline">
+            {bundle.name}
+          </Link>
           <span className="text-sm text-slate-400">
             {bundle.fileCount} {bundle.fileCount === 1 ? "file" : "files"}
           </span>
