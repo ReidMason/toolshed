@@ -1,0 +1,10 @@
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+    paths-ignore: ["docs/**", ".scratch/**", ".claude/**", "**.md"]
+
+jobs:
+  ci:
+    uses: ReidMason/devkit/.github/workflows/ci.yml@v1.1.0

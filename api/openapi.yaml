@@ -1,0 +1,43 @@
+openapi: 3.0.3
+info:
+  title: Toolshed API
+  version: 0.1.0
+paths:
+  /api/health:
+    get:
+      operationId: getHealth
+      summary: Liveness and build version
+      responses:
+        "200":
+          description: The server is alive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /api/files/status:
+    get:
+      operationId: getFilesStatus
+      summary: Files tool stub status
+      responses:
+        "200":
+          description: The Files tool is mounted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FilesStatus"
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status, version]
+      properties:
+        status:
+          type: string
+        version:
+          type: string
+    FilesStatus:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
