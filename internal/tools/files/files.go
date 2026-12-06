@@ -1,6 +1,7 @@
 package files
 
 import (
+	"archive/zip"
 	cryptorand "crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -50,6 +51,7 @@ func (t Tool) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /bundles", t.createBundle)
 	mux.HandleFunc("GET /bundles", t.listBundles)
 	mux.HandleFunc("GET /bundles/{id}", t.getBundle)
+	mux.HandleFunc("GET /bundles/{id}/zip", t.downloadZip)
 	mux.HandleFunc("GET /bundles/{id}/files/{path...}", t.downloadFile)
 }
 
@@ -109,6 +111,39 @@ func (t Tool) downloadFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Length", strconv.FormatInt(f.Size, 10))
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(f.Path)}))
 	_, _ = io.Copy(w, body)
+}
+
+func (t Tool) downloadZip(w http.ResponseWriter, r *http.Request) {
+	b, ok := t.findBundle(w, r)
+	if !ok {
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": b.Name + ".zip"}))
+	zw := zip.NewWriter(w)
+	for _, f := range b.Files {
+		if err := t.addToZip(r, zw, f); err != nil {
+			slog.ErrorContext(r.Context(), "zip file", "error", err, "path", f.Path)
+			return
+		}
+	}
+	if err := zw.Close(); err != nil {
+		slog.ErrorContext(r.Context(), "close zip", "error", err)
+	}
+}
+
+func (t Tool) addToZip(r *http.Request, zw *zip.Writer, f File) error {
+	body, err := t.store.Get(r.Context(), f.Key)
+	if err != nil {
+		return err
+	}
+	defer body.Close()
+	dst, err := zw.CreateHeader(&zip.FileHeader{Name: f.Path, Method: zip.Deflate})
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(dst, body)
+	return err
 }
 
 func (t Tool) findBundle(w http.ResponseWriter, r *http.Request) (Bundle, bool) {

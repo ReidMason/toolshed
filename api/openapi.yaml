@@ -71,6 +71,22 @@ paths:
                 $ref: "#/components/schemas/BundleDetail"
         "404":
           description: No such Bundle
+  /api/files/bundles/{id}/zip:
+    get:
+      operationId: downloadBundleZip
+      summary: Download a Bundle as a streamed zip
+      parameters:
+        - $ref: "#/components/parameters/BundleId"
+      responses:
+        "200":
+          description: A zip of every File at its relative path
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: No such Bundle
   /api/files/bundles/{id}/files/{path}:
     get:
       operationId: downloadFile

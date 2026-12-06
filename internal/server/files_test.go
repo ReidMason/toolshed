@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
 	"mime/multipart"
@@ -189,5 +190,46 @@ func TestUnknownBundleOrFileIs404(t *testing.T) {
 		if resp, _ := get(t, srv, p); resp.StatusCode != http.StatusNotFound {
 			t.Fatalf("%s status = %d", p, resp.StatusCode)
 		}
+	}
+}
+
+func TestBundleZipContainsEveryFileAtItsRelativePath(t *testing.T) {
+	srv, _ := newFilesServer(t)
+	_, created := saveBundle(t, srv, "my bundle", upload{"a.txt", "hello"}, upload{"dir/sub/b.txt", "world!!"})
+	resp, body := get(t, srv, "/api/files/bundles/"+created.ID+"/zip")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	if ct := resp.Header.Get("Content-Type"); ct != "application/zip" {
+		t.Fatalf("content-type = %q", ct)
+	}
+	if cd := resp.Header.Get("Content-Disposition"); cd != `attachment; filename="my bundle.zip"` {
+		t.Fatalf("content-disposition = %q", cd)
+	}
+	zr, err := zip.NewReader(bytes.NewReader([]byte(body)), int64(len(body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var buf bytes.Buffer
+		_, _ = buf.ReadFrom(rc)
+		rc.Close()
+		got[f.Name] = buf.String()
+	}
+	want := map[string]string{"a.txt": "hello", "dir/sub/b.txt": "world!!"}
+	if len(got) != len(want) || got["a.txt"] != "hello" || got["dir/sub/b.txt"] != "world!!" {
+		t.Fatalf("zip entries = %v", got)
+	}
+}
+
+func TestZipOfUnknownBundleIs404(t *testing.T) {
+	srv, _ := newFilesServer(t)
+	if resp, _ := get(t, srv, "/api/files/bundles/nope/zip"); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status = %d", resp.StatusCode)
 	}
 }
