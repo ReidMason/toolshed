@@ -19,7 +19,7 @@ Audience: me, and occasionally someone in my household. Runs in a homelab on Kub
 - Frontend: React (Vite).
 - Database: existing homelab Postgres. Own database and role for this app. `pgx` driver, `goose` or `golang-migrate` for migrations.
 - File storage: S3-compatible object storage via RustFS (1.0.x), deployed in-cluster for application use (homelab issue: deploy in-cluster RustFS). Own bucket and scoped access key. Accessed through a small storage interface so the backend can be swapped (e.g. Garage). The NAS RustFS instance stays reserved for critical data such as Terraform state.
-- Auth: none in the app for now. If needed, add at the ingress (basic auth, Authelia, or oauth2-proxy).
+- Auth: no in-app auth for now (no login, sessions or OIDC in the app). If needed, add at the ingress (basic auth, Authelia, or oauth2-proxy).
 - Deploy: single container on Kubernetes (Talos) using the homelab `service` chart, with an ExternalSecret (Vault) for DB and S3 credentials. Auth, if wanted, via Authentik forward auth on the ingress.
 
 ## Architecture
