@@ -19,3 +19,7 @@ test:
 
 check *args:
     go run github.com/ReidMason/devkit/cmd/check@{{devkit}} {{args}}
+
+generate:
+    pnpm --dir web install --frozen-lockfile
+    pnpm --dir web generate
