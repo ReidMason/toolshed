@@ -5,12 +5,24 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"strconv"
 )
 
 type Config struct {
 	ListenAddr string
 	LogLevel   slog.Level
 	LogFormat  string
+	// S3 is nil when S3_ENDPOINT is unset, in which case Files are kept in memory.
+	S3 *S3
+}
+
+type S3 struct {
+	Endpoint  string
+	Bucket    string
+	AccessKey string
+	SecretKey string
+	Region    string
+	UseSSL    bool
 }
 
 const defaultListenAddr = ":8080"
@@ -36,6 +48,21 @@ func Load(getenv func(string) string) (Config, error) {
 			errs = append(errs, fmt.Errorf("LOG_FORMAT must be text or json (see README)"))
 		}
 		cfg.LogFormat = v
+	}
+	if v := getenv("S3_ENDPOINT"); v != "" {
+		s3 := S3{Endpoint: v, Bucket: getenv("S3_BUCKET"), AccessKey: getenv("S3_ACCESS_KEY"),
+			SecretKey: getenv("S3_SECRET_KEY"), Region: getenv("S3_REGION")}
+		if s3.Bucket == "" || s3.AccessKey == "" || s3.SecretKey == "" {
+			errs = append(errs, errors.New("S3_BUCKET, S3_ACCESS_KEY and S3_SECRET_KEY are required when S3_ENDPOINT is set (see README)"))
+		}
+		if u := getenv("S3_USE_SSL"); u != "" {
+			b, err := strconv.ParseBool(u)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("S3_USE_SSL must be true or false (see README): %w", err))
+			}
+			s3.UseSSL = b
+		}
+		cfg.S3 = &s3
 	}
 	if err := errors.Join(errs...); err != nil {
 		return Config{}, err

@@ -22,5 +22,10 @@ Or run the container image on port 8080.
 | `LISTEN_ADDR` | `:8080` | Address the HTTP server listens on |
 | `LOG_LEVEL`  | `info`  | `debug`, `info`, `warn` or `error` |
 | `LOG_FORMAT` | `text`  | `text` or `json`                |
+| `S3_ENDPOINT` | unset | `host:port` of an S3-compatible service; unset keeps Files in memory |
+| `S3_BUCKET` | | Bucket for Files (created if missing); required with `S3_ENDPOINT` |
+| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | | Credentials; required with `S3_ENDPOINT` |
+| `S3_REGION` | | Optional region |
+| `S3_USE_SSL` | `false` | `true` to use https |
 
 There is no in-app authentication.

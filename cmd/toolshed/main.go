@@ -12,6 +12,7 @@ import (
 
 	"github.com/ReidMason/toolshed/internal/config"
 	"github.com/ReidMason/toolshed/internal/server"
+	"github.com/ReidMason/toolshed/internal/tools/files"
 	"github.com/ReidMason/toolshed/web"
 )
 
@@ -43,11 +44,20 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	var store files.ObjectStore
+	if cfg.S3 != nil {
+		s3, err := files.NewS3Store(ctx, files.S3Config(*cfg.S3))
+		if err != nil {
+			return err
+		}
+		store = s3
+	}
+
 	handler, cleanup, err := server.New(ctx, server.Config{
 		Logger:  logger,
 		Assets:  web.Assets(),
 		Version: version,
-		Tools:   server.DefaultTools(),
+		Tools:   server.DefaultTools(store),
 	})
 	if err != nil {
 		return err
