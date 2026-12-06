@@ -48,3 +48,20 @@ func get(t *testing.T, srv *httptest.Server, path string, headers ...string) (*h
 	}
 	return resp, string(body)
 }
+
+func newTestServerWithTools(t *testing.T, tools ...server.Tool) *httptest.Server {
+	t.Helper()
+	handler, cleanup, err := server.New(context.Background(), server.Config{
+		Logger:  slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Assets:  testAssets,
+		Version: "1.2.3",
+		Tools:   tools,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cleanup)
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	return srv
+}

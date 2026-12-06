@@ -1,0 +1,28 @@
+package server
+
+import (
+	"net/http"
+
+	"github.com/ReidMason/toolshed/internal/tools/files"
+)
+
+// Tool is a backend tool mounted under /api/<ID> on its own mux.
+type Tool interface {
+	ID() string
+	Register(mux *http.ServeMux)
+}
+
+func backendTools() []Tool {
+	return []Tool{
+		files.Tool{},
+	}
+}
+
+func mountTools(mux *http.ServeMux, tools []Tool) {
+	for _, t := range tools {
+		sub := http.NewServeMux()
+		t.Register(sub)
+		prefix := "/api/" + t.ID()
+		mux.Handle(prefix+"/", http.StripPrefix(prefix, sub))
+	}
+}
