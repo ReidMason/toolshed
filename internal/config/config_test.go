@@ -56,3 +56,14 @@ func TestLogSettingsAreOptional(t *testing.T) {
 		t.Fatalf("cfg = %+v", cfg)
 	}
 }
+
+func TestDatabaseURLIsOptionalAndComesFromEnvironment(t *testing.T) {
+	cfg, err := config.Load(env(nil))
+	if err != nil || cfg.DatabaseURL != "" {
+		t.Fatalf("cfg = %+v, err = %v", cfg, err)
+	}
+	cfg, err = config.Load(env(map[string]string{"DATABASE_URL": "postgres://db/toolshed"}))
+	if err != nil || cfg.DatabaseURL != "postgres://db/toolshed" {
+		t.Fatalf("cfg = %+v, err = %v", cfg, err)
+	}
+}

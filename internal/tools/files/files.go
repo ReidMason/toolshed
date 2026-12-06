@@ -12,7 +12,9 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
+	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -48,6 +50,8 @@ func (Tool) ID() string { return "files" }
 func (t Tool) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /bundles", t.createBundle)
 	mux.HandleFunc("GET /bundles", t.listBundles)
+	mux.HandleFunc("GET /bundles/{id}", t.getBundle)
+	mux.HandleFunc("GET /bundles/{id}/files/{path...}", t.downloadFile)
 }
 
 type bundleView struct {
@@ -60,6 +64,66 @@ type bundleView struct {
 
 func viewOf(b Bundle) bundleView {
 	return bundleView{ID: b.ID, Name: b.Name, FileCount: len(b.Files), TotalSize: b.totalSize(), CreatedAt: b.CreatedAt}
+}
+
+type fileView struct {
+	Path string `json:"path"`
+	Size int64  `json:"size"`
+}
+
+type bundleDetailView struct {
+	bundleView
+	Files []fileView `json:"files"`
+}
+
+func (t Tool) getBundle(w http.ResponseWriter, r *http.Request) {
+	b, ok := t.findBundle(w, r)
+	if !ok {
+		return
+	}
+	detail := bundleDetailView{bundleView: viewOf(b), Files: make([]fileView, 0, len(b.Files))}
+	for _, f := range b.Files {
+		detail.Files = append(detail.Files, fileView{Path: f.Path, Size: f.Size})
+	}
+	httpx.WriteJSON(w, detail)
+}
+
+func (t Tool) downloadFile(w http.ResponseWriter, r *http.Request) {
+	b, ok := t.findBundle(w, r)
+	if !ok {
+		return
+	}
+	idx := slices.IndexFunc(b.Files, func(f File) bool { return f.Path == r.PathValue("path") })
+	if idx < 0 {
+		http.NotFound(w, r)
+		return
+	}
+	f := b.Files[idx]
+	body, err := t.store.Get(r.Context(), f.Key)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "read file", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	defer body.Close()
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Length", strconv.FormatInt(f.Size, 10))
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(f.Path)}))
+	_, _ = io.Copy(w, body)
+}
+
+func (t Tool) findBundle(w http.ResponseWriter, r *http.Request) (Bundle, bool) {
+	b, err := t.repo.Get(r.Context(), r.PathValue("id"))
+	if errors.Is(err, ErrBundleNotFound) {
+		http.NotFound(w, r)
+		return Bundle{}, false
+	}
+	if err != nil {
+		slog.ErrorContext(r.Context(), "get bundle", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return Bundle{}, false
+	}
+	return b, true
 }
 
 func (t Tool) listBundles(w http.ResponseWriter, r *http.Request) {

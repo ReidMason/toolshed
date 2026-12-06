@@ -2,9 +2,13 @@ package files
 
 import (
 	"context"
+	"errors"
 	"io"
 	"time"
 )
+
+// ErrBundleNotFound is returned when no Bundle has the requested id.
+var ErrBundleNotFound = errors.New("bundle not found")
 
 // ObjectStore holds File bytes.
 type ObjectStore interface {
@@ -18,6 +22,8 @@ type Repository interface {
 	Create(ctx context.Context, b Bundle) error
 	// List returns Bundles newest first.
 	List(ctx context.Context) ([]Bundle, error)
+	// Get returns ErrBundleNotFound when the id is unknown.
+	Get(ctx context.Context, id string) (Bundle, error)
 }
 
 // Bundle is a named set of Files with fixed contents.
