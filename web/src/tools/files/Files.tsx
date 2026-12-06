@@ -186,7 +186,7 @@ function Uploader() {
                   value={name}
                   placeholder={suggestedName}
                   onChange={(event) => setName(event.target.value)}
-                  className="min-w-48 rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 text-slate-100 focus:border-sky-400 focus:outline-none"
+                  className="min-w-48 rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 text-slate-100 placeholder:italic placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
                 />
               </label>
               <p className="pb-2 text-sm tabular-nums text-slate-400">
