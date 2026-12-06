@@ -3,11 +3,15 @@ package server_test
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"testing"
 	"time"
 
@@ -22,6 +26,7 @@ type bundleJSON struct {
 	FileCount int       `json:"fileCount"`
 	TotalSize int64     `json:"totalSize"`
 	CreatedAt time.Time `json:"createdAt"`
+	Paths     []string  `json:"paths"`
 }
 
 type clock struct{ now time.Time }
@@ -142,6 +147,84 @@ func TestSaveStoresFileBytesInObjectStore(t *testing.T) {
 	saveBundle(t, srv, "x", upload{"dir/a.txt", "hello"})
 	if store.TotalBytes() != 5 || store.Count() != 1 {
 		t.Fatalf("count = %d, bytes = %d", store.Count(), store.TotalBytes())
+	}
+}
+
+type failingStore struct {
+	*files.MemoryStore
+	puts int
+}
+
+func (s *failingStore) Put(ctx context.Context, key string, r io.Reader) (int64, error) {
+	s.puts++
+	if s.puts == 2 {
+		return 0, errors.New("disk full")
+	}
+	return s.MemoryStore.Put(ctx, key, r)
+}
+
+type failingRepo struct{ *files.MemoryRepository }
+
+func (failingRepo) Create(context.Context, files.Bundle) error { return errors.New("db down") }
+
+func TestDuplicatePathsRejectSaveAndNameTheCollisions(t *testing.T) {
+	srv, store := newFilesServer(t)
+	resp, collisions := saveBundle(t, srv, "dupes",
+		upload{"a.txt", "1"}, upload{"dir/b.txt", "2"}, upload{"a.txt", "3"}, upload{"dir/b.txt", "4"}, upload{"ok.txt", "5"})
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	if !slices.Equal(collisions.Paths, []string{"a.txt", "dir/b.txt"}) {
+		t.Fatalf("paths = %v", collisions.Paths)
+	}
+	if len(listBundles(t, srv)) != 0 || store.Count() != 0 {
+		t.Fatalf("bundles or objects left behind: %d", store.Count())
+	}
+}
+
+func TestFailedStorageLeavesNoBundleAndNoObjects(t *testing.T) {
+	mem := files.NewMemoryStore()
+	srv := newTestServer(t, testAssets, files.New(&failingStore{MemoryStore: mem}, files.NewMemoryRepository()))
+	resp, _ := saveBundle(t, srv, "x", upload{"a", "1"}, upload{"b", "2"}, upload{"c", "3"})
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	if mem.Count() != 0 || len(listBundles(t, srv)) != 0 {
+		t.Fatalf("objects = %d", mem.Count())
+	}
+}
+
+func TestFailedMetadataSaveDeletesStoredObjects(t *testing.T) {
+	mem := files.NewMemoryStore()
+	srv := newTestServer(t, testAssets, files.New(mem, failingRepo{files.NewMemoryRepository()}))
+	resp, _ := saveBundle(t, srv, "x", upload{"a", "1"}, upload{"b", "2"})
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	if mem.Count() != 0 {
+		t.Fatalf("objects = %d", mem.Count())
+	}
+}
+
+func TestInterruptedUploadLeavesNoBundleAndNoObjects(t *testing.T) {
+	srv, store := newFilesServer(t)
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	p, _ := mw.CreateFormFile("file", "a.txt")
+	_, _ = p.Write([]byte("complete"))
+	p, _ = mw.CreateFormFile("file", "b.txt")
+	_, _ = p.Write([]byte("cut off"))
+	truncated := buf.Bytes()[:buf.Len()-3]
+	resp, err := srv.Client().Post(srv.URL+"/api/files/bundles", mw.FormDataContentType(), bytes.NewReader(truncated))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode == http.StatusCreated {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	if store.Count() != 0 || len(listBundles(t, srv)) != 0 {
+		t.Fatalf("objects = %d", store.Count())
 	}
 }
 

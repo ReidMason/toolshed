@@ -2,6 +2,7 @@ package files
 
 import (
 	"archive/zip"
+	"context"
 	cryptorand "crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -240,6 +241,21 @@ func (t Tool) createBundle(w http.ResponseWriter, r *http.Request) {
 	}
 	id := newID()
 	bundle := Bundle{ID: id}
+	committed := false
+	defer func() {
+		if committed {
+			return
+		}
+		keys := make([]string, 0, len(bundle.Files)+1)
+		for _, f := range bundle.Files {
+			keys = append(keys, f.Key)
+		}
+		// the object being written when the upload failed is not yet in bundle.Files
+		keys = append(keys, fmt.Sprintf("%s/%d", id, len(bundle.Files)))
+		if err := t.store.Delete(context.WithoutCancel(r.Context()), keys...); err != nil {
+			slog.ErrorContext(r.Context(), "clean up objects", "error", err)
+		}
+	}()
 	for {
 		part, err := mr.NextPart()
 		if errors.Is(err, io.EOF) {
@@ -273,6 +289,12 @@ func (t Tool) createBundle(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no files", http.StatusBadRequest)
 		return
 	}
+	if dupes := duplicatePaths(bundle.Files); len(dupes) > 0 {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		httpx.WriteJSON(w, duplicatePathsView{Error: "duplicate paths", Paths: dupes})
+		return
+	}
 	if bundle.Name == "" {
 		bundle.Name = randomName(rand.IntN)
 	}
@@ -282,9 +304,27 @@ func (t Tool) createBundle(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	committed = true
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	httpx.WriteJSON(w, viewOf(bundle))
+}
+
+type duplicatePathsView struct {
+	Error string   `json:"error"`
+	Paths []string `json:"paths"`
+}
+
+func duplicatePaths(fs []File) []string {
+	seen := map[string]bool{}
+	var dupes []string
+	for _, f := range fs {
+		if seen[f.Path] && !slices.Contains(dupes, f.Path) {
+			dupes = append(dupes, f.Path)
+		}
+		seen[f.Path] = true
+	}
+	return dupes
 }
 
 // rawFilename returns the unmodified filename, since Part.FileName drops directories.

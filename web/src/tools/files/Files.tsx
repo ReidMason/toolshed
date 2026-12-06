@@ -8,6 +8,27 @@ import { formatSize } from "@/tools/files/lib/size";
 
 const bundlesKey = ["files", "bundles"];
 
+function duplicatePathsOf(error: unknown): string[] | null {
+  if (typeof error !== "object" || error === null || !("paths" in error)) return null;
+  const { paths } = error;
+  return Array.isArray(paths) ? paths.map(String) : null;
+}
+
+function SaveError({ error }: { error: unknown }) {
+  const paths = duplicatePathsOf(error);
+  if (!paths) return <p className="text-red-400">Save failed</p>;
+  return (
+    <div className="text-red-400">
+      <p>Duplicate paths, nothing was saved:</p>
+      <ul className="list-disc pl-5">
+        {paths.map((path) => (
+          <li key={path}>{path}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Uploader() {
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
@@ -138,7 +159,7 @@ function Uploader() {
           </div>
         </>
       )}
-      {save.isError && <p className="text-red-400">Save failed</p>}
+      {save.isError && <SaveError error={save.error} />}
     </section>
   );
 }
