@@ -3,8 +3,6 @@ package server_test
 import (
 	"net/http"
 	"testing"
-
-	"github.com/ReidMason/toolshed/internal/server"
 )
 
 type fakeTool struct {
@@ -14,17 +12,6 @@ type fakeTool struct {
 
 func (f fakeTool) ID() string                  { return f.id }
 func (f fakeTool) Register(mux *http.ServeMux) { f.register(mux) }
-
-func TestFilesStubRespondsUnderItsPrefix(t *testing.T) {
-	srv := newTestServer(t, testAssets, server.DefaultTools()...)
-	resp, body := get(t, srv, "/api/files/status")
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("status = %d", resp.StatusCode)
-	}
-	if want := `{"status":"stub"}` + "\n"; body != want {
-		t.Fatalf("body = %q, want %q", body, want)
-	}
-}
 
 func TestToolRoutesAreMountedUnderTheirPrefix(t *testing.T) {
 	srv := newTestServer(t, testAssets, fakeTool{id: "demo", register: func(mux *http.ServeMux) {
@@ -60,7 +47,7 @@ func TestToolCannotServeRoutesOutsideItsPrefix(t *testing.T) {
 
 func TestNoToolsAreMountedUnlessConfigured(t *testing.T) {
 	srv := newTestServer(t, testAssets)
-	if resp, _ := get(t, srv, "/api/files/status"); resp.StatusCode != http.StatusNotFound {
+	if resp, _ := get(t, srv, "/api/files/bundles"); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
 }

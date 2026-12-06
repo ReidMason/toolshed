@@ -1,0 +1,145 @@
+package server_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"testing"
+	"time"
+
+	"github.com/ReidMason/toolshed/internal/tools/files"
+)
+
+type upload struct{ path, content string }
+
+type bundleJSON struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	FileCount int       `json:"fileCount"`
+	TotalSize int64     `json:"totalSize"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+type clock struct{ now time.Time }
+
+func (c *clock) Now() time.Time { c.now = c.now.Add(time.Minute); return c.now }
+
+func newFilesServer(t *testing.T) (*httptest.Server, *files.MemoryStore) {
+	t.Helper()
+	store := files.NewMemoryStore()
+	c := &clock{now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	tool := files.New(store, files.NewMemoryRepository(), files.WithClock(c.Now))
+	return newTestServer(t, testAssets, tool), store
+}
+
+func saveBundle(t *testing.T, srv *httptest.Server, name string, uploads ...upload) (*http.Response, bundleJSON) {
+	t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	if name != "" {
+		if err := mw.WriteField("name", name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, u := range uploads {
+		part, err := mw.CreateFormFile("file", u.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = part.Write([]byte(u.content))
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := srv.Client().Post(srv.URL+"/api/files/bundles", mw.FormDataContentType(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var b bundleJSON
+	_ = json.NewDecoder(resp.Body).Decode(&b)
+	return resp, b
+}
+
+func listBundles(t *testing.T, srv *httptest.Server) []bundleJSON {
+	t.Helper()
+	resp, body := get(t, srv, "/api/files/bundles")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	var out []bundleJSON
+	if err := json.Unmarshal([]byte(body), &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestSavedBundleAppearsInListWithMetadata(t *testing.T) {
+	srv, _ := newFilesServer(t)
+	resp, created := saveBundle(t, srv, "holiday", upload{"a.txt", "hello"}, upload{"b.txt", "world!!"})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	list := listBundles(t, srv)
+	if len(list) != 1 {
+		t.Fatalf("len = %d", len(list))
+	}
+	got := list[0]
+	if got.ID == "" || got.ID != created.ID || got.Name != "holiday" || got.FileCount != 2 || got.TotalSize != 12 {
+		t.Fatalf("bundle = %+v", got)
+	}
+	if want := time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC); !got.CreatedAt.Equal(want) {
+		t.Fatalf("createdAt = %v, want %v", got.CreatedAt, want)
+	}
+}
+
+func TestBlankNameGetsRandomAdjectiveNoun(t *testing.T) {
+	srv, _ := newFilesServer(t)
+	_, created := saveBundle(t, srv, "", upload{"a.txt", "x"})
+	if !regexp.MustCompile(`^[a-z]+-[a-z]+$`).MatchString(created.Name) {
+		t.Fatalf("name = %q", created.Name)
+	}
+	if list := listBundles(t, srv); list[0].Name != created.Name {
+		t.Fatalf("listed name = %q, created = %q", list[0].Name, created.Name)
+	}
+}
+
+func TestBundlesListNewestFirst(t *testing.T) {
+	srv, _ := newFilesServer(t)
+	saveBundle(t, srv, "first", upload{"a", "1"})
+	saveBundle(t, srv, "second", upload{"a", "1"})
+	saveBundle(t, srv, "third", upload{"a", "1"})
+	list := listBundles(t, srv)
+	if len(list) != 3 || list[0].Name != "third" || list[1].Name != "second" || list[2].Name != "first" {
+		t.Fatalf("list = %+v", list)
+	}
+}
+
+func TestEmptyListIsEmptyArray(t *testing.T) {
+	srv, _ := newFilesServer(t)
+	if _, body := get(t, srv, "/api/files/bundles"); body != "[]\n" {
+		t.Fatalf("body = %q", body)
+	}
+}
+
+func TestSaveWithoutFilesIsRejected(t *testing.T) {
+	srv, _ := newFilesServer(t)
+	resp, _ := saveBundle(t, srv, "empty")
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	if len(listBundles(t, srv)) != 0 {
+		t.Fatal("bundle was saved")
+	}
+}
+
+func TestSaveStoresFileBytesInObjectStore(t *testing.T) {
+	srv, store := newFilesServer(t)
+	saveBundle(t, srv, "x", upload{"dir/a.txt", "hello"})
+	if store.TotalBytes() != 5 || store.Count() != 1 {
+		t.Fatalf("count = %d, bytes = %d", store.Count(), store.TotalBytes())
+	}
+}

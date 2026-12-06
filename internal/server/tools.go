@@ -15,7 +15,7 @@ type Tool interface {
 // DefaultTools returns the backend tools shipped with the application.
 func DefaultTools() []Tool {
 	return []Tool{
-		files.Tool{},
+		files.New(files.NewMemoryStore(), files.NewMemoryRepository()),
 	}
 }
 

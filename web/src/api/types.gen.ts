@@ -9,8 +9,15 @@ export type Health = {
     version: string;
 };
 
-export type FilesStatus = {
-    status: string;
+export type Bundle = {
+    id: string;
+    name: string;
+    fileCount: number;
+    /**
+     * Total size of all Files in bytes
+     */
+    totalSize: number;
+    createdAt: string;
 };
 
 export type GetHealthData = {
@@ -29,18 +36,50 @@ export type GetHealthResponses = {
 
 export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
 
-export type GetFilesStatusData = {
+export type ListBundlesData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/files/status';
+    url: '/api/files/bundles';
 };
 
-export type GetFilesStatusResponses = {
+export type ListBundlesResponses = {
     /**
-     * The Files tool is mounted
+     * All saved Bundles
      */
-    200: FilesStatus;
+    200: Array<Bundle>;
 };
 
-export type GetFilesStatusResponse = GetFilesStatusResponses[keyof GetFilesStatusResponses];
+export type ListBundlesResponse = ListBundlesResponses[keyof ListBundlesResponses];
+
+export type CreateBundleData = {
+    body: {
+        /**
+         * Optional Bundle name; a random adjective-noun is used when blank
+         */
+        name?: string;
+        /**
+         * Each part's filename is the File's relative path
+         */
+        file: Array<Blob | File>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/files/bundles';
+};
+
+export type CreateBundleErrors = {
+    /**
+     * The upload was malformed or had no Files
+     */
+    400: unknown;
+};
+
+export type CreateBundleResponses = {
+    /**
+     * The saved Bundle
+     */
+    201: Bundle;
+};
+
+export type CreateBundleResponse = CreateBundleResponses[keyof CreateBundleResponses];

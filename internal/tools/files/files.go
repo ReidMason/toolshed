@@ -1,20 +1,145 @@
 package files
 
 import (
+	cryptorand "crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"math/rand/v2"
+	"mime"
+	"mime/multipart"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/ReidMason/toolshed/internal/httpx"
 )
 
-// Tool is the Files backend tool, currently a stub.
-type Tool struct{}
+// Tool is the Files backend tool.
+type Tool struct {
+	store ObjectStore
+	repo  Repository
+	now   func() time.Time
+}
+
+// Option customises a Tool.
+type Option func(*Tool)
+
+// WithClock overrides the time source used for Bundle creation times.
+func WithClock(now func() time.Time) Option { return func(t *Tool) { t.now = now } }
+
+// New builds the Files tool over the given storage and repository.
+func New(store ObjectStore, repo Repository, opts ...Option) Tool {
+	t := Tool{store: store, repo: repo, now: time.Now}
+	for _, o := range opts {
+		o(&t)
+	}
+	return t
+}
 
 // ID is the URL segment the tool is mounted under.
 func (Tool) ID() string { return "files" }
 
 // Register adds the tool's routes to its own mux.
-func (Tool) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /status", func(w http.ResponseWriter, r *http.Request) {
-		httpx.WriteJSON(w, map[string]string{"status": "stub"})
-	})
+func (t Tool) Register(mux *http.ServeMux) {
+	mux.HandleFunc("POST /bundles", t.createBundle)
+	mux.HandleFunc("GET /bundles", t.listBundles)
+}
+
+type bundleView struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	FileCount int       `json:"fileCount"`
+	TotalSize int64     `json:"totalSize"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+func viewOf(b Bundle) bundleView {
+	return bundleView{ID: b.ID, Name: b.Name, FileCount: len(b.Files), TotalSize: b.totalSize(), CreatedAt: b.CreatedAt}
+}
+
+func (t Tool) listBundles(w http.ResponseWriter, r *http.Request) {
+	bundles, err := t.repo.List(r.Context())
+	if err != nil {
+		slog.ErrorContext(r.Context(), "list bundles", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	views := make([]bundleView, 0, len(bundles))
+	for _, b := range bundles {
+		views = append(views, viewOf(b))
+	}
+	httpx.WriteJSON(w, views)
+}
+
+func (t Tool) createBundle(w http.ResponseWriter, r *http.Request) {
+	mr, err := r.MultipartReader()
+	if err != nil {
+		http.Error(w, "expected multipart form", http.StatusBadRequest)
+		return
+	}
+	id := newID()
+	bundle := Bundle{ID: id}
+	for {
+		part, err := mr.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			http.Error(w, "malformed upload", http.StatusBadRequest)
+			return
+		}
+		switch part.FormName() {
+		case "name":
+			name, _ := io.ReadAll(io.LimitReader(part, 1024))
+			bundle.Name = strings.TrimSpace(string(name))
+		case "file":
+			path := rawFilename(part)
+			if path == "" {
+				http.Error(w, "file without a path", http.StatusBadRequest)
+				return
+			}
+			key := fmt.Sprintf("%s/%d", id, len(bundle.Files))
+			size, err := t.store.Put(r.Context(), key, part)
+			if err != nil {
+				slog.ErrorContext(r.Context(), "store file", "error", err)
+				http.Error(w, "upload failed", http.StatusInternalServerError)
+				return
+			}
+			bundle.Files = append(bundle.Files, File{Path: path, Size: size, Key: key})
+		}
+	}
+	if len(bundle.Files) == 0 {
+		http.Error(w, "no files", http.StatusBadRequest)
+		return
+	}
+	if bundle.Name == "" {
+		bundle.Name = randomName(rand.IntN)
+	}
+	bundle.CreatedAt = t.now()
+	if err := t.repo.Create(r.Context(), bundle); err != nil {
+		slog.ErrorContext(r.Context(), "create bundle", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	httpx.WriteJSON(w, viewOf(bundle))
+}
+
+// rawFilename returns the unmodified filename, since Part.FileName drops directories.
+func rawFilename(p *multipart.Part) string {
+	_, params, err := mime.ParseMediaType(p.Header.Get("Content-Disposition"))
+	if err != nil {
+		return ""
+	}
+	return params["filename"]
+}
+
+func newID() string {
+	var b [12]byte
+	_, _ = cryptorand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }

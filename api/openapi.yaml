@@ -14,17 +14,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
-  /api/files/status:
+  /api/files/bundles:
     get:
-      operationId: getFilesStatus
-      summary: Files tool stub status
+      operationId: listBundles
+      summary: List Bundles, newest first
       responses:
         "200":
-          description: The Files tool is mounted
+          description: All saved Bundles
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/FilesStatus"
+                type: array
+                items:
+                  $ref: "#/components/schemas/Bundle"
+    post:
+      operationId: createBundle
+      summary: Save a Bundle from uploaded Files
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                name:
+                  type: string
+                  description: Optional Bundle name; a random adjective-noun is used when blank
+                file:
+                  type: array
+                  description: Each part's filename is the File's relative path
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        "201":
+          description: The saved Bundle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bundle"
+        "400":
+          description: The upload was malformed or had no Files
 components:
   schemas:
     Health:
@@ -35,9 +66,20 @@ components:
           type: string
         version:
           type: string
-    FilesStatus:
+    Bundle:
       type: object
-      required: [status]
+      required: [id, name, fileCount, totalSize, createdAt]
       properties:
-        status:
+        id:
           type: string
+        name:
+          type: string
+        fileCount:
+          type: integer
+        totalSize:
+          type: integer
+          format: int64
+          description: Total size of all Files in bytes
+        createdAt:
+          type: string
+          format: date-time
