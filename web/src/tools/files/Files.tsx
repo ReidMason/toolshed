@@ -1,3 +1,4 @@
+import { groupPending } from "./lib/groupPending";
 import { randomName } from "./lib/randomName";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -125,15 +126,25 @@ function Uploader() {
 
       {pending.length > 0 && (
         <>
-          <ul className="flex flex-col gap-1">
-            {pending.map(({ file, path }, index) => (
-              <li key={`${path}-${index}`} className="flex items-center gap-3 text-sm">
-                <span className="flex-1 truncate">{path}</span>
-                <span className="text-slate-400">{formatSize(file.size)}</span>
+          <ul className="flex max-h-72 flex-col divide-y divide-slate-800 overflow-y-auto rounded-lg border border-slate-800">
+            {groupPending(pending).map((group) => (
+              <li key={`${group.kind}-${group.name}`} className="flex items-center gap-3 px-3 py-2 text-sm">
+                <span className="flex-1 truncate">
+                  {group.kind === "directory" ? `${group.name}/` : group.name}
+                </span>
+                {group.kind === "directory" && (
+                  <span className="text-slate-400">
+                    {group.indices.length} {group.indices.length === 1 ? "file" : "files"}
+                  </span>
+                )}
+                <span className="text-slate-400">{formatSize(group.size)}</span>
                 <button
                   type="button"
-                  aria-label={`Remove ${path}`}
-                  onClick={() => setPending((current) => current.filter((_, i) => i !== index))}
+                  aria-label={`Remove ${group.name}`}
+                  onClick={() => {
+                    const removed = new Set(group.indices);
+                    setPending((current) => current.filter((_, i) => !removed.has(i)));
+                  }}
                   className="text-red-400 hover:underline"
                 >
                   Remove
@@ -141,6 +152,10 @@ function Uploader() {
               </li>
             ))}
           </ul>
+          <p className="text-sm text-slate-400">
+            {pending.length} {pending.length === 1 ? "file" : "files"} ·{" "}
+            {formatSize(pending.reduce((sum, { file }) => sum + file.size, 0))}
+          </p>
           {duplicates.length > 0 && <DuplicateList paths={duplicates} />}
           <div className="flex items-end gap-3">
             <label className="flex flex-col gap-1 text-sm">
