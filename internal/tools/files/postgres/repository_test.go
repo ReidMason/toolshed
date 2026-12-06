@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 	"time"
@@ -131,5 +132,33 @@ func TestDuplicateIDLeavesNoPartialBundle(t *testing.T) {
 	got, _ := repo.List(ctx)
 	if len(got) != 1 || len(got[0].Files) != 1 || got[0].Files[0].Path != "f" {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestGetReturnsBundleWithFilesInOrder(t *testing.T) {
+	repo := openRepo(t)
+	ctx := context.Background()
+	want := bundle("b1", "brave-otter", time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), "z.txt", "dir/a.txt", "m.txt")
+	if err := repo.Create(ctx, want); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.Get(ctx, "b1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != "b1" || got.Name != "brave-otter" || !got.CreatedAt.Equal(want.CreatedAt) || len(got.Files) != 3 {
+		t.Fatalf("bundle = %+v", got)
+	}
+	for i, f := range want.Files {
+		if got.Files[i] != f {
+			t.Fatalf("file %d = %+v, want %+v", i, got.Files[i], f)
+		}
+	}
+}
+
+func TestGetUnknownIDReturnsErrBundleNotFound(t *testing.T) {
+	repo := openRepo(t)
+	if _, err := repo.Get(context.Background(), "missing"); !errors.Is(err, files.ErrBundleNotFound) {
+		t.Fatalf("err = %v", err)
 	}
 }

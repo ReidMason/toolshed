@@ -4,6 +4,7 @@ package postgres
 import (
 	"context"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"sort"
@@ -150,4 +151,27 @@ func (r *Repository) List(ctx context.Context) ([]files.Bundle, error) {
 		}
 	}
 	return bundles, frows.Err()
+}
+
+// Get returns the Bundle with its Files in saved order, or files.ErrBundleNotFound.
+func (r *Repository) Get(ctx context.Context, id string) (files.Bundle, error) {
+	var b files.Bundle
+	err := r.pool.QueryRow(ctx, "SELECT id, name, created_at FROM files_bundles WHERE id = $1", id).
+		Scan(&b.ID, &b.Name, &b.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return files.Bundle{}, files.ErrBundleNotFound
+	}
+	if err != nil {
+		return files.Bundle{}, err
+	}
+	rows, err := r.pool.Query(ctx, "SELECT path, size, key FROM files_bundle_files WHERE bundle_id = $1 ORDER BY position", id)
+	if err != nil {
+		return files.Bundle{}, err
+	}
+	b.Files, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (files.File, error) {
+		var f files.File
+		err := row.Scan(&f.Path, &f.Size, &f.Key)
+		return f, err
+	})
+	return b, err
 }
