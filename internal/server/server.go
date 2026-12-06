@@ -12,18 +12,14 @@ type Config struct {
 	Logger  *slog.Logger
 	Assets  fs.FS
 	Version string
-	Tools   []Tool
+	Tools   []Tool // exactly the tools mounted; nil mounts none, see DefaultTools
 }
 
 // New builds the application handler and a cleanup function.
 func New(ctx context.Context, cfg Config) (http.Handler, func(), error) {
 	mux := http.NewServeMux()
 	registerHealth(mux, cfg.Version)
-	tools := cfg.Tools
-	if tools == nil {
-		tools = backendTools()
-	}
-	mountTools(mux, tools)
+	mountTools(mux, cfg.Tools)
 	mux.Handle("/", staticHandler(cfg.Assets))
 	return mux, func() {}, nil
 }

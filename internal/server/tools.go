@@ -12,7 +12,8 @@ type Tool interface {
 	Register(mux *http.ServeMux)
 }
 
-func backendTools() []Tool {
+// DefaultTools returns the backend tools shipped with the application.
+func DefaultTools() []Tool {
 	return []Tool{
 		files.Tool{},
 	}

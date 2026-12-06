@@ -47,6 +47,7 @@ func run() error {
 		Logger:  logger,
 		Assets:  web.Assets(),
 		Version: version,
+		Tools:   server.DefaultTools(),
 	})
 	if err != nil {
 		return err

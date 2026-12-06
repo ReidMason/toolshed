@@ -19,6 +19,10 @@ func staticHandler(assets fs.FS) http.Handler {
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/assets/") {
+			if info, err := fs.Stat(assets, strings.TrimPrefix(path.Clean(r.URL.Path), "/")); err != nil || info.IsDir() {
+				http.NotFound(w, r)
+				return
+			}
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			hashed.ServeHTTP(w, r)
 			return

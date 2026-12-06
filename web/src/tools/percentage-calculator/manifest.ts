@@ -1,7 +1,7 @@
 import { Percent } from "lucide-react";
 
-import { PercentageCalculator } from "@/tools/percentage-calculator/PercentageCalculator";
 import type { ToolManifest } from "@/lib/tool";
+import { PercentageCalculator } from "@/tools/percentage-calculator/PercentageCalculator";
 
 export const manifest: ToolManifest = {
   id: "percentage-calculator",

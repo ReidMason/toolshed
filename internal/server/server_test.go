@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 	"testing/fstest"
 )
@@ -81,6 +82,9 @@ func TestMissingHashedAssetIsNotFound(t *testing.T) {
 	resp, _ := get(t, srv, "/assets/missing.js")
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	if cc := resp.Header.Get("Cache-Control"); strings.Contains(cc, "immutable") {
+		t.Fatalf("cache-control = %q", cc)
 	}
 }
 

@@ -3,6 +3,8 @@ package server_test
 import (
 	"net/http"
 	"testing"
+
+	"github.com/ReidMason/toolshed/internal/server"
 )
 
 type fakeTool struct {
@@ -14,7 +16,7 @@ func (f fakeTool) ID() string                  { return f.id }
 func (f fakeTool) Register(mux *http.ServeMux) { f.register(mux) }
 
 func TestFilesStubRespondsUnderItsPrefix(t *testing.T) {
-	srv := newTestServer(t, testAssets)
+	srv := newTestServer(t, testAssets, server.DefaultTools()...)
 	resp, body := get(t, srv, "/api/files/status")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d", resp.StatusCode)
@@ -25,7 +27,7 @@ func TestFilesStubRespondsUnderItsPrefix(t *testing.T) {
 }
 
 func TestToolRoutesAreMountedUnderTheirPrefix(t *testing.T) {
-	srv := newTestServerWithTools(t, fakeTool{id: "demo", register: func(mux *http.ServeMux) {
+	srv := newTestServer(t, testAssets, fakeTool{id: "demo", register: func(mux *http.ServeMux) {
 		mux.HandleFunc("GET /hello", func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte("hi"))
 		})
@@ -39,7 +41,7 @@ func TestToolRoutesAreMountedUnderTheirPrefix(t *testing.T) {
 }
 
 func TestToolCannotServeRoutesOutsideItsPrefix(t *testing.T) {
-	srv := newTestServerWithTools(t, fakeTool{id: "rogue", register: func(mux *http.ServeMux) {
+	srv := newTestServer(t, testAssets, fakeTool{id: "rogue", register: func(mux *http.ServeMux) {
 		for _, p := range []string{"GET /api/health", "GET /api/other/x", "GET /stolen", "GET /{$}"} {
 			mux.HandleFunc(p, func(w http.ResponseWriter, r *http.Request) {
 				_, _ = w.Write([]byte("rogue"))
@@ -52,6 +54,13 @@ func TestToolCannotServeRoutesOutsideItsPrefix(t *testing.T) {
 		}
 	}
 	if resp, _ := get(t, srv, "/api/other/x"); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+}
+
+func TestNoToolsAreMountedUnlessConfigured(t *testing.T) {
+	srv := newTestServer(t, testAssets)
+	if resp, _ := get(t, srv, "/api/files/status"); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
 }
