@@ -1,0 +1,41 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: toolshed
+      POSTGRES_PASSWORD: toolshed
+      POSTGRES_DB: toolshed
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U toolshed"]
+      interval: 2s
+      retries: 15
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: toolshed
+      RUSTFS_SECRET_KEY: toolshed-secret
+    volumes:
+      - rustfsdata:/data
+
+  toolshed:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_URL: postgres://toolshed:toolshed@postgres:5432/toolshed?sslmode=disable
+      S3_ENDPOINT: rustfs:9000
+      S3_BUCKET: toolshed
+      S3_ACCESS_KEY: toolshed
+      S3_SECRET_KEY: toolshed-secret
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_started
+
+volumes:
+  pgdata:
+  rustfsdata:
