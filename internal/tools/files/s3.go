@@ -49,9 +49,12 @@ func NewS3Store(ctx context.Context, cfg S3Config) (*S3Store, error) {
 	return &S3Store{client: client, bucket: cfg.Bucket}, nil
 }
 
+// partSize bounds the buffer held per upload; with an unknown length the client would otherwise buffer a 128 MiB part.
+const partSize = 16 << 20
+
 // Put streams r to the object; the unknown length makes the client upload in parts.
 func (s *S3Store) Put(ctx context.Context, key string, r io.Reader) (int64, error) {
-	info, err := s.client.PutObject(ctx, s.bucket, key, r, -1, minio.PutObjectOptions{})
+	info, err := s.client.PutObject(ctx, s.bucket, key, r, -1, minio.PutObjectOptions{PartSize: partSize})
 	if err != nil {
 		return 0, err
 	}

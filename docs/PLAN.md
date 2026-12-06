@@ -39,11 +39,12 @@ web/
         ui/
 internal/
   server/         HTTP server, embeds web build, mounts tool routes
-  storage/        file storage interface + S3 implementation
-  db/             pgx pool, migrations
+  config/         environment configuration
   tools/
-    tools.go      lists backend tools to register
-    files/        Register(mux) + handlers
+    files/        Register(mux) + handlers, ObjectStore/Repository interfaces
+      s3.go       S3 ObjectStore
+      postgres/   pgx Repository + migrations
+  server/tools.go lists backend tools to register
 ```
 
 ### Tool registration

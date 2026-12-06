@@ -106,8 +106,7 @@ func (t Tool) downloadFile(w http.ResponseWriter, r *http.Request) {
 	f := b.Files[idx]
 	body, err := t.store.Get(r.Context(), f.Key)
 	if err != nil {
-		slog.ErrorContext(r.Context(), "read file", "error", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		serverError(w, r, "read file", err)
 		return
 	}
 	defer body.Close()
@@ -122,25 +121,35 @@ func (t Tool) downloadZip(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	first, err := t.store.Get(r.Context(), b.Files[0].Key)
+	if err != nil {
+		serverError(w, r, "open file for zip", err, "path", b.Files[0].Path)
+		return
+	}
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": b.Name + ".zip"}))
 	zw := zip.NewWriter(w)
-	for _, f := range b.Files {
-		if err := t.addToZip(r, zw, f); err != nil {
+	for i, f := range b.Files {
+		body := first
+		if i > 0 {
+			body, err = t.store.Get(r.Context(), f.Key)
+		}
+		if err == nil {
+			err = addToZip(zw, f, body)
+		}
+		if err != nil {
 			slog.ErrorContext(r.Context(), "zip file", "error", err, "path", f.Path)
-			return
+			// headers are already sent, so abort the connection rather than end a truncated zip cleanly
+			panic(http.ErrAbortHandler)
 		}
 	}
 	if err := zw.Close(); err != nil {
 		slog.ErrorContext(r.Context(), "close zip", "error", err)
+		panic(http.ErrAbortHandler)
 	}
 }
 
-func (t Tool) addToZip(r *http.Request, zw *zip.Writer, f File) error {
-	body, err := t.store.Get(r.Context(), f.Key)
-	if err != nil {
-		return err
-	}
+func addToZip(zw *zip.Writer, f File, body io.ReadCloser) error {
 	defer body.Close()
 	dst, err := zw.CreateHeader(&zip.FileHeader{Name: f.Path, Method: zip.Deflate})
 	if err != nil {
@@ -180,20 +189,25 @@ func (t Tool) deleteBundle(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := t.repo.Delete(r.Context(), b.ID); err != nil {
-		t.writeRepoError(w, r, "delete bundle", err)
-		return
-	}
 	keys := make([]string, 0, len(b.Files))
 	for _, f := range b.Files {
 		keys = append(keys, f.Key)
 	}
+	// objects go first: if metadata were deleted first, a store failure would orphan them unreachably
 	if err := t.store.Delete(r.Context(), keys...); err != nil {
-		slog.ErrorContext(r.Context(), "delete objects", "bundle", b.ID, "error", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		serverError(w, r, "delete objects", err, "bundle", b.ID)
+		return
+	}
+	if err := t.repo.Delete(r.Context(), b.ID); err != nil {
+		t.writeRepoError(w, r, "delete bundle", err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func serverError(w http.ResponseWriter, r *http.Request, op string, err error, args ...any) {
+	slog.ErrorContext(r.Context(), op, append([]any{"error", err}, args...)...)
+	http.Error(w, "internal error", http.StatusInternalServerError)
 }
 
 func (Tool) writeRepoError(w http.ResponseWriter, r *http.Request, op string, err error) {
@@ -201,8 +215,7 @@ func (Tool) writeRepoError(w http.ResponseWriter, r *http.Request, op string, er
 		http.NotFound(w, r)
 		return
 	}
-	slog.ErrorContext(r.Context(), op, "error", err)
-	http.Error(w, "internal error", http.StatusInternalServerError)
+	serverError(w, r, op, err)
 }
 
 func (t Tool) findBundle(w http.ResponseWriter, r *http.Request) (Bundle, bool) {
@@ -212,8 +225,7 @@ func (t Tool) findBundle(w http.ResponseWriter, r *http.Request) (Bundle, bool) 
 		return Bundle{}, false
 	}
 	if err != nil {
-		slog.ErrorContext(r.Context(), "get bundle", "error", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		serverError(w, r, "get bundle", err)
 		return Bundle{}, false
 	}
 	return b, true
@@ -222,8 +234,7 @@ func (t Tool) findBundle(w http.ResponseWriter, r *http.Request) (Bundle, bool) 
 func (t Tool) listBundles(w http.ResponseWriter, r *http.Request) {
 	bundles, err := t.repo.List(r.Context())
 	if err != nil {
-		slog.ErrorContext(r.Context(), "list bundles", "error", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		serverError(w, r, "list bundles", err)
 		return
 	}
 	views := make([]bundleView, 0, len(bundles))
@@ -242,6 +253,7 @@ func (t Tool) createBundle(w http.ResponseWriter, r *http.Request) {
 	id := newID()
 	bundle := Bundle{ID: id}
 	committed := false
+	inFlightKey := ""
 	defer func() {
 		if committed {
 			return
@@ -251,7 +263,9 @@ func (t Tool) createBundle(w http.ResponseWriter, r *http.Request) {
 			keys = append(keys, f.Key)
 		}
 		// the object being written when the upload failed is not yet in bundle.Files
-		keys = append(keys, fmt.Sprintf("%s/%d", id, len(bundle.Files)))
+		if inFlightKey != "" {
+			keys = append(keys, inFlightKey)
+		}
 		if err := t.store.Delete(context.WithoutCancel(r.Context()), keys...); err != nil {
 			slog.ErrorContext(r.Context(), "clean up objects", "error", err)
 		}
@@ -270,19 +284,20 @@ func (t Tool) createBundle(w http.ResponseWriter, r *http.Request) {
 			name, _ := io.ReadAll(io.LimitReader(part, 1024))
 			bundle.Name = strings.TrimSpace(string(name))
 		case "file":
-			path := rawFilename(part)
-			if path == "" {
-				http.Error(w, "file without a path", http.StatusBadRequest)
+			filePath, ok := cleanFilePath(rawFilename(part))
+			if !ok {
+				http.Error(w, "invalid file path", http.StatusBadRequest)
 				return
 			}
-			key := fmt.Sprintf("%s/%d", id, len(bundle.Files))
-			size, err := t.store.Put(r.Context(), key, part)
+			inFlightKey = objectKey(id, len(bundle.Files))
+			size, err := t.store.Put(r.Context(), inFlightKey, part)
 			if err != nil {
 				slog.ErrorContext(r.Context(), "store file", "error", err)
 				http.Error(w, "upload failed", http.StatusInternalServerError)
 				return
 			}
-			bundle.Files = append(bundle.Files, File{Path: path, Size: size, Key: key})
+			bundle.Files = append(bundle.Files, File{Path: filePath, Size: size, Key: inFlightKey})
+			inFlightKey = ""
 		}
 	}
 	if len(bundle.Files) == 0 {
@@ -300,8 +315,7 @@ func (t Tool) createBundle(w http.ResponseWriter, r *http.Request) {
 	}
 	bundle.CreatedAt = t.now()
 	if err := t.repo.Create(r.Context(), bundle); err != nil {
-		slog.ErrorContext(r.Context(), "create bundle", "error", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		serverError(w, r, "create bundle", err)
 		return
 	}
 	committed = true
@@ -334,6 +348,30 @@ func rawFilename(p *multipart.Part) string {
 		return ""
 	}
 	return params["filename"]
+}
+
+func objectKey(bundleID string, index int) string { return fmt.Sprintf("%s/%d", bundleID, index) }
+
+// cleanFilePath returns the normalised relative path, dropping "." segments,
+// or false if the path is empty, absolute, escapes upward or has empty segments.
+func cleanFilePath(p string) (string, bool) {
+	if p == "" || strings.ContainsAny(p, "\\\x00") {
+		return "", false
+	}
+	var kept []string
+	for _, seg := range strings.Split(p, "/") {
+		switch seg {
+		case "", "..":
+			return "", false
+		case ".":
+		default:
+			kept = append(kept, seg)
+		}
+	}
+	if len(kept) == 0 {
+		return "", false
+	}
+	return strings.Join(kept, "/"), true
 }
 
 func newID() string {

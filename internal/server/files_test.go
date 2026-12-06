@@ -10,8 +10,10 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -314,5 +316,121 @@ func TestZipOfUnknownBundleIs404(t *testing.T) {
 	srv, _ := newFilesServer(t)
 	if resp, _ := get(t, srv, "/api/files/bundles/nope/zip"); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d", resp.StatusCode)
+	}
+}
+
+func TestInvalidFilePathsAreRejectedAndNothingIsStored(t *testing.T) {
+	for _, p := range []string{"", "/abs.txt", "../x.txt", "a/../b.txt", "a\\b.txt", "a//b.txt", "dir/", "a/..", "."} {
+		srv, store := newFilesServer(t)
+		resp, _ := saveBundle(t, srv, "x", upload{"ok.txt", "1"}, upload{p, "2"})
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("path %q: status = %d", p, resp.StatusCode)
+		}
+		if len(listBundles(t, srv)) != 0 || store.Count() != 0 {
+			t.Fatalf("path %q: bundles or objects left behind (%d)", p, store.Count())
+		}
+	}
+}
+
+func TestPathsAreNormalisedBeforeDuplicateCheck(t *testing.T) {
+	srv, _ := newFilesServer(t)
+	resp, collisions := saveBundle(t, srv, "x", upload{"a/b.txt", "1"}, upload{"./a/./b.txt", "2"})
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	if !slices.Equal(collisions.Paths, []string{"a/b.txt"}) {
+		t.Fatalf("paths = %v", collisions.Paths)
+	}
+}
+
+func TestSingleFileDownloadWorksForAnyAcceptedPath(t *testing.T) {
+	srv, _ := newFilesServer(t)
+	paths := []string{"my dir/a b.txt", "d/ünï.txt", "q/what?.txt", "h/#1.txt", "p/100%.txt", "plus+/a.txt", ".hidden/.env"}
+	var uploads []upload
+	for _, p := range paths {
+		uploads = append(uploads, upload{p, "content of " + p})
+	}
+	_, created := saveBundle(t, srv, "x", uploads...)
+	for _, p := range paths {
+		u := &url.URL{Path: "/api/files/bundles/" + created.ID + "/files/" + p}
+		resp, body := get(t, srv, u.EscapedPath())
+		if resp.StatusCode != http.StatusOK || body != "content of "+p {
+			t.Fatalf("%q: status = %d, body = %q", p, resp.StatusCode, body)
+		}
+	}
+}
+
+type deleteFailsOnce struct {
+	*files.MemoryStore
+	failed bool
+}
+
+func (s *deleteFailsOnce) Delete(ctx context.Context, keys ...string) error {
+	if !s.failed {
+		s.failed = true
+		return errors.New("store down")
+	}
+	return s.MemoryStore.Delete(ctx, keys...)
+}
+
+func TestFailedObjectDeleteKeepsBundleSoRetryCleansUp(t *testing.T) {
+	mem := files.NewMemoryStore()
+	srv := newTestServer(t, testAssets, files.New(&deleteFailsOnce{MemoryStore: mem}, files.NewMemoryRepository()))
+	_, created := saveBundle(t, srv, "x", upload{"a.txt", "hello"})
+
+	resp := send(t, srv, http.MethodDelete, "/api/files/bundles/"+created.ID, "")
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	if len(listBundles(t, srv)) != 1 {
+		t.Fatal("bundle metadata was removed while objects remain")
+	}
+
+	resp = send(t, srv, http.MethodDelete, "/api/files/bundles/"+created.ID, "")
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("retry status = %d", resp.StatusCode)
+	}
+	if mem.Count() != 0 || len(listBundles(t, srv)) != 0 {
+		t.Fatalf("objects = %d", mem.Count())
+	}
+}
+
+type getFailsForSuffix struct {
+	*files.MemoryStore
+	suffix string
+}
+
+func (s getFailsForSuffix) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	if strings.HasSuffix(key, s.suffix) {
+		return nil, errors.New("object lost")
+	}
+	return s.MemoryStore.Get(ctx, key)
+}
+
+func zipServerFailingOn(t *testing.T, suffix string) (*httptest.Server, string) {
+	t.Helper()
+	store := getFailsForSuffix{MemoryStore: files.NewMemoryStore(), suffix: suffix}
+	srv := newTestServer(t, testAssets, files.New(store, files.NewMemoryRepository()))
+	_, created := saveBundle(t, srv, "x", upload{"a.txt", "hello"}, upload{"b.txt", "world"})
+	return srv, created.ID
+}
+
+func TestZipWhenFirstFileIsUnreadableIs500(t *testing.T) {
+	srv, id := zipServerFailingOn(t, "/0")
+	resp, _ := get(t, srv, "/api/files/bundles/"+id+"/zip")
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+}
+
+func TestZipFailingMidStreamAbortsTheTransfer(t *testing.T) {
+	srv, id := zipServerFailingOn(t, "/1")
+	resp, err := srv.Client().Get(srv.URL + "/api/files/bundles/" + id + "/zip")
+	if err != nil {
+		return
+	}
+	defer resp.Body.Close()
+	if _, err := io.ReadAll(resp.Body); err == nil {
+		t.Fatal("client saw a clean response for a truncated zip")
 	}
 }
