@@ -3,6 +3,7 @@ package files
 import (
 	cryptorand "crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -50,6 +51,8 @@ func (t Tool) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /bundles", t.createBundle)
 	mux.HandleFunc("GET /bundles", t.listBundles)
 	mux.HandleFunc("GET /bundles/{id}", t.getBundle)
+	mux.HandleFunc("PATCH /bundles/{id}", t.renameBundle)
+	mux.HandleFunc("DELETE /bundles/{id}", t.deleteBundle)
 	mux.HandleFunc("GET /bundles/{id}/files/{path...}", t.downloadFile)
 }
 
@@ -109,6 +112,61 @@ func (t Tool) downloadFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Length", strconv.FormatInt(f.Size, 10))
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(f.Path)}))
 	_, _ = io.Copy(w, body)
+}
+
+func (t Tool) renameBundle(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+		http.Error(w, "expected JSON body", http.StatusBadRequest)
+		return
+	}
+	name := strings.TrimSpace(body.Name)
+	if name == "" {
+		http.Error(w, "name is required", http.StatusBadRequest)
+		return
+	}
+	id := r.PathValue("id")
+	if err := t.repo.Rename(r.Context(), id, name); err != nil {
+		t.writeRepoError(w, r, "rename bundle", err)
+		return
+	}
+	b, ok := t.findBundle(w, r)
+	if !ok {
+		return
+	}
+	httpx.WriteJSON(w, viewOf(b))
+}
+
+func (t Tool) deleteBundle(w http.ResponseWriter, r *http.Request) {
+	b, ok := t.findBundle(w, r)
+	if !ok {
+		return
+	}
+	if err := t.repo.Delete(r.Context(), b.ID); err != nil {
+		t.writeRepoError(w, r, "delete bundle", err)
+		return
+	}
+	keys := make([]string, 0, len(b.Files))
+	for _, f := range b.Files {
+		keys = append(keys, f.Key)
+	}
+	if err := t.store.Delete(r.Context(), keys...); err != nil {
+		slog.ErrorContext(r.Context(), "delete objects", "bundle", b.ID, "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (Tool) writeRepoError(w http.ResponseWriter, r *http.Request, op string, err error) {
+	if errors.Is(err, ErrBundleNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	slog.ErrorContext(r.Context(), op, "error", err)
+	http.Error(w, "internal error", http.StatusInternalServerError)
 }
 
 func (t Tool) findBundle(w http.ResponseWriter, r *http.Request) (Bundle, bool) {

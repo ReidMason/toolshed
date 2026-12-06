@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateBundleData, CreateBundleErrors, CreateBundleResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, ListBundlesData, ListBundlesResponses } from './types.gen';
+import type { CreateBundleData, CreateBundleErrors, CreateBundleResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, ListBundlesData, ListBundlesResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -42,9 +42,26 @@ export const createBundle = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
+ * Delete a Bundle and its stored objects immediately
+ */
+export const deleteBundle = <ThrowOnError extends boolean = false>(options: Options<DeleteBundleData, ThrowOnError>): RequestResult<DeleteBundleResponses, DeleteBundleErrors, ThrowOnError> => (options.client ?? client).delete<DeleteBundleResponses, DeleteBundleErrors, ThrowOnError>({ url: '/api/files/bundles/{id}', ...options });
+
+/**
  * Get a Bundle with its Files
  */
 export const getBundle = <ThrowOnError extends boolean = false>(options: Options<GetBundleData, ThrowOnError>): RequestResult<GetBundleResponses, GetBundleErrors, ThrowOnError> => (options.client ?? client).get<GetBundleResponses, GetBundleErrors, ThrowOnError>({ url: '/api/files/bundles/{id}', ...options });
+
+/**
+ * Rename a Bundle; its Files are unchanged
+ */
+export const renameBundle = <ThrowOnError extends boolean = false>(options: Options<RenameBundleData, ThrowOnError>): RequestResult<RenameBundleResponses, RenameBundleErrors, ThrowOnError> => (options.client ?? client).patch<RenameBundleResponses, RenameBundleErrors, ThrowOnError>({
+    url: '/api/files/bundles/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Download a single File

@@ -99,3 +99,27 @@ func (r *MemoryRepository) Get(_ context.Context, id string) (Bundle, error) {
 	}
 	return Bundle{}, ErrBundleNotFound
 }
+
+func (r *MemoryRepository) Rename(_ context.Context, id, name string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.bundles {
+		if r.bundles[i].ID == id {
+			r.bundles[i].Name = name
+			return nil
+		}
+	}
+	return ErrBundleNotFound
+}
+
+func (r *MemoryRepository) Delete(_ context.Context, id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, b := range r.bundles {
+		if b.ID == id {
+			r.bundles = slices.Delete(r.bundles, i, i+1)
+			return nil
+		}
+	}
+	return ErrBundleNotFound
+}

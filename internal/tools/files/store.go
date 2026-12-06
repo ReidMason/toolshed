@@ -24,6 +24,10 @@ type Repository interface {
 	List(ctx context.Context) ([]Bundle, error)
 	// Get returns ErrBundleNotFound when the id is unknown.
 	Get(ctx context.Context, id string) (Bundle, error)
+	// Rename changes only the name; it returns ErrBundleNotFound when the id is unknown.
+	Rename(ctx context.Context, id, name string) error
+	// Delete removes the Bundle's metadata; it returns ErrBundleNotFound when the id is unknown.
+	Delete(ctx context.Context, id string) error
 }
 
 // Bundle is a named set of Files with fixed contents.

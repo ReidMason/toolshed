@@ -95,6 +95,31 @@ export type CreateBundleResponses = {
 
 export type CreateBundleResponse = CreateBundleResponses[keyof CreateBundleResponses];
 
+export type DeleteBundleData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/files/bundles/{id}';
+};
+
+export type DeleteBundleErrors = {
+    /**
+     * No such Bundle
+     */
+    404: unknown;
+};
+
+export type DeleteBundleResponses = {
+    /**
+     * The Bundle was deleted
+     */
+    204: void;
+};
+
+export type DeleteBundleResponse = DeleteBundleResponses[keyof DeleteBundleResponses];
+
 export type GetBundleData = {
     body?: never;
     path: {
@@ -119,6 +144,37 @@ export type GetBundleResponses = {
 };
 
 export type GetBundleResponse = GetBundleResponses[keyof GetBundleResponses];
+
+export type RenameBundleData = {
+    body: {
+        name: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/files/bundles/{id}';
+};
+
+export type RenameBundleErrors = {
+    /**
+     * The name was missing or blank
+     */
+    400: unknown;
+    /**
+     * No such Bundle
+     */
+    404: unknown;
+};
+
+export type RenameBundleResponses = {
+    /**
+     * The renamed Bundle
+     */
+    200: Bundle;
+};
+
+export type RenameBundleResponse = RenameBundleResponses[keyof RenameBundleResponses];
 
 export type DownloadFileData = {
     body?: never;

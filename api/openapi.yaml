@@ -71,6 +71,42 @@ paths:
                 $ref: "#/components/schemas/BundleDetail"
         "404":
           description: No such Bundle
+    patch:
+      operationId: renameBundle
+      summary: Rename a Bundle; its Files are unchanged
+      parameters:
+        - $ref: "#/components/parameters/BundleId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+      responses:
+        "200":
+          description: The renamed Bundle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bundle"
+        "400":
+          description: The name was missing or blank
+        "404":
+          description: No such Bundle
+    delete:
+      operationId: deleteBundle
+      summary: Delete a Bundle and its stored objects immediately
+      parameters:
+        - $ref: "#/components/parameters/BundleId"
+      responses:
+        "204":
+          description: The Bundle was deleted
+        "404":
+          description: No such Bundle
   /api/files/bundles/{id}/files/{path}:
     get:
       operationId: downloadFile
