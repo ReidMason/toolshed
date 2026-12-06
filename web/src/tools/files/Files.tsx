@@ -1,3 +1,4 @@
+import { randomName } from "./lib/randomName";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
@@ -38,7 +39,7 @@ function Uploader() {
   const input = useRef<HTMLInputElement>(null);
   const dirInput = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<PendingFile[]>([]);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(randomName);
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState(0);
   const upload = useRef<Upload | null>(null);
@@ -52,7 +53,7 @@ function Uploader() {
     },
     onSuccess: async () => {
       setPending([]);
-      setName("");
+      setName(randomName());
       await queryClient.invalidateQueries({ queryKey: bundlesKey });
     },
   });
@@ -146,7 +147,6 @@ function Uploader() {
               <span className="text-slate-400">Name</span>
               <input
                 value={name}
-                placeholder="Random name if blank"
                 onChange={(event) => setName(event.target.value)}
                 className="w-64 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-slate-100"
               />
