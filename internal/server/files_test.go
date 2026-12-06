@@ -143,3 +143,51 @@ func TestSaveStoresFileBytesInObjectStore(t *testing.T) {
 		t.Fatalf("count = %d, bytes = %d", store.Count(), store.TotalBytes())
 	}
 }
+
+type bundleDetailJSON struct {
+	bundleJSON
+	Files []struct {
+		Path string `json:"path"`
+		Size int64  `json:"size"`
+	} `json:"files"`
+}
+
+func TestBundlePageDataListsFilesByPathWithSizes(t *testing.T) {
+	srv, _ := newFilesServer(t)
+	_, created := saveBundle(t, srv, "photos", upload{"a.txt", "hello"}, upload{"dir/b.txt", "world!!"})
+	resp, body := get(t, srv, "/api/files/bundles/"+created.ID)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	var got bundleDetailJSON
+	if err := json.Unmarshal([]byte(body), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "photos" || len(got.Files) != 2 ||
+		got.Files[0].Path != "a.txt" || got.Files[0].Size != 5 ||
+		got.Files[1].Path != "dir/b.txt" || got.Files[1].Size != 7 {
+		t.Fatalf("bundle = %+v", got)
+	}
+}
+
+func TestSingleFileDownloadHasContentAndFilename(t *testing.T) {
+	srv, _ := newFilesServer(t)
+	_, created := saveBundle(t, srv, "x", upload{"a.txt", "hello"}, upload{"dir/b.txt", "world!!"})
+	resp, body := get(t, srv, "/api/files/bundles/"+created.ID+"/files/dir/b.txt")
+	if resp.StatusCode != http.StatusOK || body != "world!!" {
+		t.Fatalf("status = %d, body = %q", resp.StatusCode, body)
+	}
+	if cd := resp.Header.Get("Content-Disposition"); cd != `attachment; filename=b.txt` {
+		t.Fatalf("content-disposition = %q", cd)
+	}
+}
+
+func TestUnknownBundleOrFileIs404(t *testing.T) {
+	srv, _ := newFilesServer(t)
+	_, created := saveBundle(t, srv, "x", upload{"a.txt", "hello"})
+	for _, p := range []string{"/api/files/bundles/nope", "/api/files/bundles/nope/files/a.txt", "/api/files/bundles/" + created.ID + "/files/missing.txt"} {
+		if resp, _ := get(t, srv, p); resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("%s status = %d", p, resp.StatusCode)
+		}
+	}
+}

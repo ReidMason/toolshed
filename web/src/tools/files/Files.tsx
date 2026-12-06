@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
 import { createBundle, listBundles } from "@/api/sdk.gen";
@@ -159,7 +160,9 @@ function BundleList() {
     <ul className="flex flex-col divide-y divide-slate-800 rounded-lg border border-slate-800">
       {data.map((bundle) => (
         <li key={bundle.id} className="flex flex-wrap items-center gap-x-4 px-4 py-2">
-          <span className="flex-1 font-medium">{bundle.name}</span>
+          <Link to="/files/$id" params={{ id: bundle.id }} className="flex-1 font-medium hover:underline">
+            {bundle.name}
+          </Link>
           <span className="text-sm text-slate-400">
             {bundle.fileCount} {bundle.fileCount === 1 ? "file" : "files"}
           </span>

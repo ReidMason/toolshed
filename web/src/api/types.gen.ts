@@ -20,6 +20,17 @@ export type Bundle = {
     createdAt: string;
 };
 
+export type BundleDetail = Bundle & {
+    files: Array<BundleFile>;
+};
+
+export type BundleFile = {
+    path: string;
+    size: number;
+};
+
+export type BundleId = string;
+
 export type GetHealthData = {
     body?: never;
     path?: never;
@@ -83,3 +94,57 @@ export type CreateBundleResponses = {
 };
 
 export type CreateBundleResponse = CreateBundleResponses[keyof CreateBundleResponses];
+
+export type GetBundleData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/files/bundles/{id}';
+};
+
+export type GetBundleErrors = {
+    /**
+     * No such Bundle
+     */
+    404: unknown;
+};
+
+export type GetBundleResponses = {
+    /**
+     * The Bundle and its Files
+     */
+    200: BundleDetail;
+};
+
+export type GetBundleResponse = GetBundleResponses[keyof GetBundleResponses];
+
+export type DownloadFileData = {
+    body?: never;
+    path: {
+        id: string;
+        /**
+         * The File's relative path; may contain slashes
+         */
+        path: string;
+    };
+    query?: never;
+    url: '/api/files/bundles/{id}/files/{path}';
+};
+
+export type DownloadFileErrors = {
+    /**
+     * No such Bundle or File
+     */
+    404: unknown;
+};
+
+export type DownloadFileResponses = {
+    /**
+     * The File's bytes
+     */
+    200: Blob | File;
+};
+
+export type DownloadFileResponse = DownloadFileResponses[keyof DownloadFileResponses];
