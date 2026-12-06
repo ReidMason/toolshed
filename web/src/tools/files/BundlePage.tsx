@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 
 import { getBundle } from "@/api/sdk.gen";
-import { fileDownloadUrl } from "@/tools/files/lib/downloadUrl";
+import { bundleZipUrl, fileDownloadUrl } from "@/tools/files/lib/downloadUrl";
 import { formatSize } from "@/tools/files/lib/size";
 import { NotFound } from "@/pages/NotFound";
 
@@ -28,7 +28,12 @@ export function BundlePage() {
       <a href="/files" className="text-sm text-sky-400 hover:underline">
         All Bundles
       </a>
-      <h1 className="text-2xl font-semibold">{data.name}</h1>
+      <div className="flex items-center gap-4">
+        <h1 className="flex-1 text-2xl font-semibold">{data.name}</h1>
+        <a href={bundleZipUrl(data.id)} className="rounded bg-sky-500 px-3 py-1.5 font-medium text-slate-950 hover:bg-sky-400">
+          Download all
+        </a>
+      </div>
       <ul className="flex flex-col divide-y divide-slate-800 rounded-lg border border-slate-800">
         {data.files.map((file) => (
           <li key={file.path} className="flex items-center gap-4 px-4 py-2">

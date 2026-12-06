@@ -120,6 +120,31 @@ export type GetBundleResponses = {
 
 export type GetBundleResponse = GetBundleResponses[keyof GetBundleResponses];
 
+export type DownloadBundleZipData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/files/bundles/{id}/zip';
+};
+
+export type DownloadBundleZipErrors = {
+    /**
+     * No such Bundle
+     */
+    404: unknown;
+};
+
+export type DownloadBundleZipResponses = {
+    /**
+     * A zip of every File at its relative path
+     */
+    200: Blob | File;
+};
+
+export type DownloadBundleZipResponse = DownloadBundleZipResponses[keyof DownloadBundleZipResponses];
+
 export type DownloadFileData = {
     body?: never;
     path: {

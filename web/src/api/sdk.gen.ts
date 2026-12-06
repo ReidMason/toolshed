@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateBundleData, CreateBundleErrors, CreateBundleResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, ListBundlesData, ListBundlesResponses } from './types.gen';
+import type { CreateBundleData, CreateBundleErrors, CreateBundleResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, ListBundlesData, ListBundlesResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -45,6 +45,11 @@ export const createBundle = <ThrowOnError extends boolean = false>(options: Opti
  * Get a Bundle with its Files
  */
 export const getBundle = <ThrowOnError extends boolean = false>(options: Options<GetBundleData, ThrowOnError>): RequestResult<GetBundleResponses, GetBundleErrors, ThrowOnError> => (options.client ?? client).get<GetBundleResponses, GetBundleErrors, ThrowOnError>({ url: '/api/files/bundles/{id}', ...options });
+
+/**
+ * Download a Bundle as a streamed zip
+ */
+export const downloadBundleZip = <ThrowOnError extends boolean = false>(options: Options<DownloadBundleZipData, ThrowOnError>): RequestResult<DownloadBundleZipResponses, DownloadBundleZipErrors, ThrowOnError> => (options.client ?? client).get<DownloadBundleZipResponses, DownloadBundleZipErrors, ThrowOnError>({ url: '/api/files/bundles/{id}/zip', ...options });
 
 /**
  * Download a single File
