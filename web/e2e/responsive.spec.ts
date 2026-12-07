@@ -19,16 +19,21 @@ async function undersizedControls(page: Page) {
   }, interactive);
 }
 
+let snippetId = "";
+
 test.beforeAll(async ({ request }) => {
-  await seedWorstCaseData(request);
+  ({ snippetId } = await seedWorstCaseData(request));
 });
 
+const seededSnippetRoute = "/snippets/:seeded";
+const checkedRoutes = [...routes, "/snippets/new", seededSnippetRoute];
+
 for (const width of [360, 390]) {
-  for (const route of routes) {
+  for (const route of checkedRoutes) {
     test(`${route} fits ${width}px with 44px controls`, async ({ page }) => {
       test.skip(route in skipList, skipList[route]);
       await page.setViewportSize({ width, height: 800 });
-      await page.goto(route);
+      await page.goto(route === seededSnippetRoute ? `/snippets/${snippetId}` : route);
       await page.waitForLoadState("networkidle");
 
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
