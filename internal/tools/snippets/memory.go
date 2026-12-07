@@ -42,3 +42,15 @@ func (r *MemoryRepository) List(_ context.Context) ([]Snippet, error) {
 	sort.SliceStable(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
 	return out, nil
 }
+
+func (r *MemoryRepository) Rename(_ context.Context, id, name string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.snippets {
+		if r.snippets[i].ID == id {
+			r.snippets[i].Name = name
+			return nil
+		}
+	}
+	return ErrSnippetNotFound
+}

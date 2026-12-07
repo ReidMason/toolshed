@@ -1,11 +1,57 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { getSnippet } from "@/api/sdk.gen";
+import { getSnippet, renameSnippet } from "@/api/sdk.gen";
 import { NotFound } from "@/pages/NotFound";
 import { snippetsKey } from "@/tools/snippets/lib/queryKeys";
 import { snippetRawUrl } from "@/tools/snippets/lib/rawUrl";
+
+function RenameSnippet({ id, name }: { id: string; name: string }) {
+  const queryClient = useQueryClient();
+  const [draft, setDraft] = useState<string | null>(null);
+
+  const rename = useMutation({
+    mutationFn: async (newName: string) => {
+      await renameSnippet({ path: { id }, body: { name: newName }, throwOnError: true });
+    },
+    onSuccess: async () => {
+      setDraft(null);
+      await queryClient.invalidateQueries({ queryKey: snippetsKey });
+    },
+  });
+
+  if (draft === null) {
+    return (
+      <button type="button" onClick={() => setDraft(name)} className="w-fit text-sm text-sky-400 hover:underline">
+        Rename
+      </button>
+    );
+  }
+  return (
+    <form
+      className="flex flex-wrap gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        rename.mutate(draft);
+      }}
+    >
+      <input
+        aria-label="Snippet name"
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        className="rounded border border-slate-700 bg-slate-900 px-2 py-1"
+      />
+      <button type="submit" disabled={draft.trim() === "" || rename.isPending} className="text-sky-400">
+        Save
+      </button>
+      <button type="button" onClick={() => setDraft(null)} className="text-slate-400">
+        Cancel
+      </button>
+      {rename.isError && <p className="text-sm text-red-400">Something went wrong</p>}
+    </form>
+  );
+}
 
 export function SnippetPage() {
   const { id } = useParams({ from: "/snippets/$id" });
@@ -45,6 +91,7 @@ export function SnippetPage() {
           Raw
         </a>
       </div>
+      <RenameSnippet key={data.name} id={data.id} name={data.name} />
       <pre className="overflow-x-auto whitespace-pre rounded-lg border border-slate-800 bg-slate-950 p-4 font-mono text-sm">
         {data.content}
       </pre>

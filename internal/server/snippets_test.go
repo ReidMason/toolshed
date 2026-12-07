@@ -165,3 +165,58 @@ func TestListShowsOneLinePreviewWithoutFullContent(t *testing.T) {
 		t.Fatalf("list leaks content: %s", body)
 	}
 }
+
+func TestRenamingSnippetChangesNameOnly(t *testing.T) {
+	srv := newSnippetsServer(t)
+	_, created := saveSnippet(t, srv, "old", "  keep\tme\n")
+
+	req, err := http.NewRequest(http.MethodPatch, srv.URL+"/api/snippets/snippets/"+created.ID, strings.NewReader(`{"name":"  new name "}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	var returned snippetJSON
+	if err := json.NewDecoder(resp.Body).Decode(&returned); err != nil {
+		t.Fatal(err)
+	}
+	if returned.ID != created.ID || returned.Name != "new name" || returned.Content != "  keep\tme\n" {
+		t.Fatalf("returned = %+v", returned)
+	}
+
+	_, body := get(t, srv, "/api/snippets/snippets/"+created.ID)
+	var got snippetJSON
+	if err := json.Unmarshal([]byte(body), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "new name" || got.Content != "  keep\tme\n" {
+		t.Fatalf("snippet = %+v", got)
+	}
+}
+
+func TestRenamingSnippetToBlankIsRejected(t *testing.T) {
+	srv := newSnippetsServer(t)
+	_, created := saveSnippet(t, srv, "old", "text")
+	resp := send(t, srv, http.MethodPatch, "/api/snippets/snippets/"+created.ID, `{"name":"   "}`)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	if _, got := listSnippets(t, srv); got[0].Name != "old" {
+		t.Fatalf("name = %q", got[0].Name)
+	}
+}
+
+func TestRenameUnknownSnippetIs404(t *testing.T) {
+	srv := newSnippetsServer(t)
+	resp := send(t, srv, http.MethodPatch, "/api/snippets/snippets/nope", `{"name":"x"}`)
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+}

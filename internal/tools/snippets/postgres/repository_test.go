@@ -82,3 +82,29 @@ func TestListReturnsSnippetsNewestFirst(t *testing.T) {
 		t.Fatalf("list = %+v", got)
 	}
 }
+
+func TestRenameChangesOnlyTheName(t *testing.T) {
+	repo := openRepo(t)
+	ctx := context.Background()
+	want := snippets.Snippet{ID: "s1", Name: "old", Content: "text", CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}
+	if err := repo.Create(ctx, want); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Rename(ctx, "s1", "renamed"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.Get(ctx, "s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "renamed" || got.Content != want.Content || !got.CreatedAt.Equal(want.CreatedAt) {
+		t.Fatalf("snippet = %+v", got)
+	}
+}
+
+func TestRenameUnknownIDReturnsErrSnippetNotFound(t *testing.T) {
+	repo := openRepo(t)
+	if err := repo.Rename(context.Background(), "missing", "x"); !errors.Is(err, snippets.ErrSnippetNotFound) {
+		t.Fatalf("err = %v", err)
+	}
+}

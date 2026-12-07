@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateBundleData, CreateBundleErrors, CreateBundleResponses, CreateSnippetData, CreateSnippetErrors, CreateSnippetResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, GetSnippetData, GetSnippetErrors, GetSnippetRawData, GetSnippetRawErrors, GetSnippetRawResponses, GetSnippetResponses, ListBundlesData, ListBundlesResponses, ListSnippetsData, ListSnippetsResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses } from './types.gen';
+import type { CreateBundleData, CreateBundleErrors, CreateBundleResponses, CreateSnippetData, CreateSnippetErrors, CreateSnippetResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, GetSnippetData, GetSnippetErrors, GetSnippetRawData, GetSnippetRawErrors, GetSnippetRawResponses, GetSnippetResponses, ListBundlesData, ListBundlesResponses, ListSnippetsData, ListSnippetsResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses, RenameSnippetData, RenameSnippetErrors, RenameSnippetResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -94,6 +94,18 @@ export const createSnippet = <ThrowOnError extends boolean = false>(options: Opt
  * Get a Snippet with its content
  */
 export const getSnippet = <ThrowOnError extends boolean = false>(options: Options<GetSnippetData, ThrowOnError>): RequestResult<GetSnippetResponses, GetSnippetErrors, ThrowOnError> => (options.client ?? client).get<GetSnippetResponses, GetSnippetErrors, ThrowOnError>({ url: '/api/snippets/snippets/{id}', ...options });
+
+/**
+ * Rename a Snippet; its content is unchanged
+ */
+export const renameSnippet = <ThrowOnError extends boolean = false>(options: Options<RenameSnippetData, ThrowOnError>): RequestResult<RenameSnippetResponses, RenameSnippetErrors, ThrowOnError> => (options.client ?? client).patch<RenameSnippetResponses, RenameSnippetErrors, ThrowOnError>({
+    url: '/api/snippets/snippets/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Get a Snippet's content as plain text
