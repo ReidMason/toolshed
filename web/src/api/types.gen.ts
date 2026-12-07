@@ -315,6 +315,31 @@ export type CreateSnippetResponses = {
 
 export type CreateSnippetResponse = CreateSnippetResponses[keyof CreateSnippetResponses];
 
+export type DeleteSnippetData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/snippets/snippets/{id}';
+};
+
+export type DeleteSnippetErrors = {
+    /**
+     * No such Snippet
+     */
+    404: unknown;
+};
+
+export type DeleteSnippetResponses = {
+    /**
+     * The Snippet was deleted
+     */
+    204: void;
+};
+
+export type DeleteSnippetResponse = DeleteSnippetResponses[keyof DeleteSnippetResponses];
+
 export type GetSnippetData = {
     body?: never;
     path: {

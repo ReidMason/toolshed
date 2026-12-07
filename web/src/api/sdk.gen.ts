@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateBundleData, CreateBundleErrors, CreateBundleResponses, CreateSnippetData, CreateSnippetErrors, CreateSnippetResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, GetSnippetData, GetSnippetErrors, GetSnippetRawData, GetSnippetRawErrors, GetSnippetRawResponses, GetSnippetResponses, ListBundlesData, ListBundlesResponses, ListSnippetsData, ListSnippetsResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses } from './types.gen';
+import type { CreateBundleData, CreateBundleErrors, CreateBundleResponses, CreateSnippetData, CreateSnippetErrors, CreateSnippetResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DeleteSnippetData, DeleteSnippetErrors, DeleteSnippetResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, GetSnippetData, GetSnippetErrors, GetSnippetRawData, GetSnippetRawErrors, GetSnippetRawResponses, GetSnippetResponses, ListBundlesData, ListBundlesResponses, ListSnippetsData, ListSnippetsResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -89,6 +89,11 @@ export const createSnippet = <ThrowOnError extends boolean = false>(options: Opt
         ...options.headers
     }
 });
+
+/**
+ * Delete a Snippet
+ */
+export const deleteSnippet = <ThrowOnError extends boolean = false>(options: Options<DeleteSnippetData, ThrowOnError>): RequestResult<DeleteSnippetResponses, DeleteSnippetErrors, ThrowOnError> => (options.client ?? client).delete<DeleteSnippetResponses, DeleteSnippetErrors, ThrowOnError>({ url: '/api/snippets/snippets/{id}', ...options });
 
 /**
  * Get a Snippet with its content

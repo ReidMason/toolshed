@@ -16,6 +16,8 @@ type Repository interface {
 	List(ctx context.Context) ([]Snippet, error)
 	// Get returns ErrSnippetNotFound when the id is unknown.
 	Get(ctx context.Context, id string) (Snippet, error)
+	// Delete returns ErrSnippetNotFound when the id is unknown.
+	Delete(ctx context.Context, id string) error
 }
 
 // Snippet is a named piece of plain text with fixed content.

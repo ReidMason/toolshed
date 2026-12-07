@@ -2,6 +2,7 @@ package snippets
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"sync"
 )
@@ -41,4 +42,16 @@ func (r *MemoryRepository) List(_ context.Context) ([]Snippet, error) {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
 	return out, nil
+}
+
+func (r *MemoryRepository) Delete(_ context.Context, id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, s := range r.snippets {
+		if s.ID == id {
+			r.snippets = slices.Delete(r.snippets, i, i+1)
+			return nil
+		}
+	}
+	return ErrSnippetNotFound
 }

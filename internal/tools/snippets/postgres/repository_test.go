@@ -82,3 +82,29 @@ func TestListReturnsSnippetsNewestFirst(t *testing.T) {
 		t.Fatalf("list = %+v", got)
 	}
 }
+
+func TestDeleteRemovesOnlyThatSnippet(t *testing.T) {
+	repo := openRepo(t)
+	ctx := context.Background()
+	for _, id := range []string{"a", "b"} {
+		if err := repo.Create(ctx, snippets.Snippet{ID: id, Name: id, Content: "c", CreatedAt: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repo.Delete(ctx, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.Get(ctx, "a"); !errors.Is(err, snippets.ErrSnippetNotFound) {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := repo.Get(ctx, "b"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDeleteUnknownSnippetIsNotFound(t *testing.T) {
+	repo := openRepo(t)
+	if err := repo.Delete(context.Background(), "missing"); !errors.Is(err, snippets.ErrSnippetNotFound) {
+		t.Fatalf("err = %v", err)
+	}
+}

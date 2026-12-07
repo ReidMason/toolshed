@@ -165,3 +165,30 @@ func TestListShowsOneLinePreviewWithoutFullContent(t *testing.T) {
 		t.Fatalf("list leaks content: %s", body)
 	}
 }
+
+func TestDeleteRemovesSnippetAndItsUrls(t *testing.T) {
+	srv := newSnippetsServer(t)
+	_, keep := saveSnippet(t, srv, "keep", "kept")
+	_, doomed := saveSnippet(t, srv, "doomed", "gone")
+
+	resp := send(t, srv, http.MethodDelete, "/api/snippets/snippets/"+doomed.ID, "")
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	for _, path := range []string{"/api/snippets/snippets/" + doomed.ID, "/api/snippets/snippets/" + doomed.ID + "/raw"} {
+		if r, _ := get(t, srv, path); r.StatusCode != http.StatusNotFound {
+			t.Fatalf("%s: status = %d", path, r.StatusCode)
+		}
+	}
+	_, body := get(t, srv, "/api/snippets/snippets")
+	if !strings.Contains(body, keep.ID) || strings.Contains(body, doomed.ID) {
+		t.Fatalf("list = %s", body)
+	}
+}
+
+func TestDeleteUnknownSnippetIs404(t *testing.T) {
+	srv := newSnippetsServer(t)
+	if resp := send(t, srv, http.MethodDelete, "/api/snippets/snippets/nope", ""); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+}

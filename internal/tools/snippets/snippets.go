@@ -39,6 +39,7 @@ func (t Tool) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /snippets", t.listSnippets)
 	mux.HandleFunc("GET /snippets/{id}", t.getSnippet)
 	mux.HandleFunc("GET /snippets/{id}/raw", t.rawSnippet)
+	mux.HandleFunc("DELETE /snippets/{id}", t.deleteSnippet)
 }
 
 type snippetView struct {
@@ -138,6 +139,19 @@ func (t Tool) rawSnippet(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	_, _ = w.Write([]byte(s.Content))
+}
+
+func (t Tool) deleteSnippet(w http.ResponseWriter, r *http.Request) {
+	err := t.repo.Delete(r.Context(), r.PathValue("id"))
+	if errors.Is(err, ErrSnippetNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		serverError(w, r, "delete snippet", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (t Tool) findSnippet(w http.ResponseWriter, r *http.Request) (Snippet, bool) {

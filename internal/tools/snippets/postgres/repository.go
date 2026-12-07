@@ -135,3 +135,15 @@ func (r *Repository) List(ctx context.Context) ([]snippets.Snippet, error) {
 	}
 	return out, rows.Err()
 }
+
+// Delete removes the Snippet, or returns snippets.ErrSnippetNotFound.
+func (r *Repository) Delete(ctx context.Context, id string) error {
+	tag, err := r.pool.Exec(ctx, "DELETE FROM snippets_snippets WHERE id = $1", id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return snippets.ErrSnippetNotFound
+	}
+	return nil
+}

@@ -208,6 +208,16 @@ paths:
                 $ref: "#/components/schemas/Snippet"
         "404":
           description: No such Snippet
+    delete:
+      operationId: deleteSnippet
+      summary: Delete a Snippet
+      parameters:
+        - $ref: "#/components/parameters/SnippetId"
+      responses:
+        "204":
+          description: The Snippet was deleted
+        "404":
+          description: No such Snippet
   /api/snippets/snippets/{id}/raw:
     get:
       operationId: getSnippetRaw

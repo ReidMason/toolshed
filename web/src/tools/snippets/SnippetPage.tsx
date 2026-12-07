@@ -1,14 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { getSnippet } from "@/api/sdk.gen";
+import { deleteSnippet, getSnippet } from "@/api/sdk.gen";
 import { NotFound } from "@/pages/NotFound";
 import { snippetsKey } from "@/tools/snippets/lib/queryKeys";
 import { snippetRawUrl } from "@/tools/snippets/lib/rawUrl";
 
 export function SnippetPage() {
   const { id } = useParams({ from: "/snippets/$id" });
+  const queryClient = useQueryClient();
   const [copied, setCopied] = useState(false);
   const { data, error, isPending } = useQuery({
     queryKey: [...snippetsKey, id],
@@ -21,6 +22,16 @@ export function SnippetPage() {
     },
   });
 
+  const remove = useMutation({
+    mutationFn: async () => {
+      await deleteSnippet({ path: { id }, throwOnError: true });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: snippetsKey });
+      window.location.assign("/snippets");
+    },
+  });
+
   if (isPending) return <p className="text-slate-400">Loading</p>;
   if (error) return <p className="text-red-400">Backend unavailable</p>;
   if (data === null) return <NotFound />;
@@ -29,6 +40,10 @@ export function SnippetPage() {
     await navigator.clipboard.writeText(data.content);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 2000);
+  };
+
+  const confirmDelete = () => {
+    if (window.confirm(`Delete "${data.name}"? This cannot be undone.`)) remove.mutate();
   };
 
   return (
@@ -44,7 +59,11 @@ export function SnippetPage() {
         <a href={snippetRawUrl(data.id)} className="text-sky-400 hover:underline">
           Raw
         </a>
+        <button type="button" onClick={confirmDelete} className="text-red-400 hover:underline">
+          Delete
+        </button>
       </div>
+      {remove.isError && <p className="text-sm text-red-400">Something went wrong</p>}
       <pre className="overflow-x-auto whitespace-pre rounded-lg border border-slate-800 bg-slate-950 p-4 font-mono text-sm">
         {data.content}
       </pre>
