@@ -1,4 +1,4 @@
-devkit := "v1.1.0"
+devkit := "v1"
 
 dev:
     #!/usr/bin/env bash
