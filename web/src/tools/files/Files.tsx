@@ -1,12 +1,77 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
-import { useState } from "react";
+import { EllipsisVertical, Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
-import { listBundles } from "@/api/sdk.gen";
+import { deleteBundle, listBundles } from "@/api/sdk.gen";
 import { NewBundleDialog } from "@/tools/files/NewBundleDialog";
 import { bundlesKey } from "@/tools/files/lib/queryKeys";
 import { formatSize } from "@/tools/files/lib/size";
+
+function BundleMenu({ id, name }: { id: string; name: string }) {
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  const remove = useMutation({
+    mutationFn: async () => {
+      await deleteBundle({ path: { id }, throwOnError: true });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: bundlesKey }),
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  const confirmDelete = () => {
+    setOpen(false);
+    if (window.confirm(`Delete "${name}" and all its Files? This cannot be undone.`)) remove.mutate();
+  };
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        aria-label={`Actions for ${name}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+      >
+        <EllipsisVertical className="h-4 w-4" aria-hidden />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 z-10 mt-1 w-36 overflow-hidden rounded-md border border-slate-700 bg-slate-900 shadow-lg"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={confirmDelete}
+            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-red-400 hover:bg-slate-800"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden />
+            Delete
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function BundleList() {
   const { data, error, isPending } = useQuery({
@@ -33,13 +98,13 @@ function BundleList() {
         </p>
       )}
       {data && data.length > 0 && (
-        <ul className="flex flex-col divide-y divide-slate-800 overflow-hidden rounded-lg border border-slate-800">
+        <ul className="flex flex-col divide-y divide-slate-800 rounded-lg border border-slate-800">
           {data.map((bundle) => (
-            <li key={bundle.id}>
+            <li key={bundle.id} className="flex items-center first:rounded-t-lg last:rounded-b-lg hover:bg-slate-900">
               <Link
                 to="/files/$id"
                 params={{ id: bundle.id }}
-                className="flex flex-wrap items-center gap-x-4 px-4 py-3 hover:bg-slate-900"
+                className="flex flex-1 flex-wrap items-center gap-x-4 py-3 pl-4"
               >
                 <span className="flex-1 font-medium">{bundle.name}</span>
                 <span className="text-sm tabular-nums text-slate-400">
@@ -52,6 +117,9 @@ function BundleList() {
                   {new Date(bundle.createdAt).toLocaleString()}
                 </time>
               </Link>
+              <div className="px-2">
+                <BundleMenu id={bundle.id} name={bundle.name} />
+              </div>
             </li>
           ))}
         </ul>
