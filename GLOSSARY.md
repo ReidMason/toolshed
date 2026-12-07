@@ -15,3 +15,7 @@ _Avoid_: Share, folder, package, upload
 **File**:
 A single item inside a Bundle, with a relative path that preserves any directory structure it was dropped with.
 _Avoid_: Attachment, document
+
+**Snippet**:
+A named piece of plain text saved in the Snippets Tool. Its content is fixed once saved; it can only be renamed or deleted.
+_Avoid_: Paste, note, clip
