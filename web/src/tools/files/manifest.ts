@@ -6,7 +6,7 @@ import { Files } from "@/tools/files/Files";
 export const manifest: ToolManifest = {
   id: "files",
   name: "Files",
-  description: "File storage (stub).",
+  description: "Share bundles of files between machines.",
   icon: FilesIcon,
   route: "/files",
   component: Files,

@@ -9,9 +9,35 @@ export type Health = {
     version: string;
 };
 
-export type FilesStatus = {
-    status: string;
+export type DuplicatePaths = {
+    error: string;
+    /**
+     * The relative paths that appear more than once
+     */
+    paths: Array<string>;
 };
+
+export type Bundle = {
+    id: string;
+    name: string;
+    fileCount: number;
+    /**
+     * Total size of all Files in bytes
+     */
+    totalSize: number;
+    createdAt: string;
+};
+
+export type BundleDetail = Bundle & {
+    files: Array<BundleFile>;
+};
+
+export type BundleFile = {
+    path: string;
+    size: number;
+};
+
+export type BundleId = string;
 
 export type GetHealthData = {
     body?: never;
@@ -29,18 +55,191 @@ export type GetHealthResponses = {
 
 export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
 
-export type GetFilesStatusData = {
+export type ListBundlesData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/files/status';
+    url: '/api/files/bundles';
 };
 
-export type GetFilesStatusResponses = {
+export type ListBundlesResponses = {
     /**
-     * The Files tool is mounted
+     * All saved Bundles
      */
-    200: FilesStatus;
+    200: Array<Bundle>;
 };
 
-export type GetFilesStatusResponse = GetFilesStatusResponses[keyof GetFilesStatusResponses];
+export type ListBundlesResponse = ListBundlesResponses[keyof ListBundlesResponses];
+
+export type CreateBundleData = {
+    body: {
+        /**
+         * Optional Bundle name; a random adjective-noun is used when blank
+         */
+        name?: string;
+        /**
+         * Each part's filename is the File's relative path
+         */
+        file: Array<Blob | File>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/files/bundles';
+};
+
+export type CreateBundleErrors = {
+    /**
+     * The upload was malformed or had no Files
+     */
+    400: unknown;
+    /**
+     * Two or more Files share a relative path; nothing was saved
+     */
+    409: DuplicatePaths;
+};
+
+export type CreateBundleError = CreateBundleErrors[keyof CreateBundleErrors];
+
+export type CreateBundleResponses = {
+    /**
+     * The saved Bundle
+     */
+    201: Bundle;
+};
+
+export type CreateBundleResponse = CreateBundleResponses[keyof CreateBundleResponses];
+
+export type DeleteBundleData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/files/bundles/{id}';
+};
+
+export type DeleteBundleErrors = {
+    /**
+     * No such Bundle
+     */
+    404: unknown;
+};
+
+export type DeleteBundleResponses = {
+    /**
+     * The Bundle was deleted
+     */
+    204: void;
+};
+
+export type DeleteBundleResponse = DeleteBundleResponses[keyof DeleteBundleResponses];
+
+export type GetBundleData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/files/bundles/{id}';
+};
+
+export type GetBundleErrors = {
+    /**
+     * No such Bundle
+     */
+    404: unknown;
+};
+
+export type GetBundleResponses = {
+    /**
+     * The Bundle and its Files
+     */
+    200: BundleDetail;
+};
+
+export type GetBundleResponse = GetBundleResponses[keyof GetBundleResponses];
+
+export type RenameBundleData = {
+    body: {
+        name: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/files/bundles/{id}';
+};
+
+export type RenameBundleErrors = {
+    /**
+     * The name was missing or blank
+     */
+    400: unknown;
+    /**
+     * No such Bundle
+     */
+    404: unknown;
+};
+
+export type RenameBundleResponses = {
+    /**
+     * The renamed Bundle
+     */
+    200: Bundle;
+};
+
+export type RenameBundleResponse = RenameBundleResponses[keyof RenameBundleResponses];
+
+export type DownloadBundleZipData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/files/bundles/{id}/zip';
+};
+
+export type DownloadBundleZipErrors = {
+    /**
+     * No such Bundle
+     */
+    404: unknown;
+};
+
+export type DownloadBundleZipResponses = {
+    /**
+     * A zip of every File at its relative path
+     */
+    200: Blob | File;
+};
+
+export type DownloadBundleZipResponse = DownloadBundleZipResponses[keyof DownloadBundleZipResponses];
+
+export type DownloadFileData = {
+    body?: never;
+    path: {
+        id: string;
+        /**
+         * The File's relative path; may contain slashes
+         */
+        path: string;
+    };
+    query?: never;
+    url: '/api/files/bundles/{id}/files/{path}';
+};
+
+export type DownloadFileErrors = {
+    /**
+     * No such Bundle or File
+     */
+    404: unknown;
+};
+
+export type DownloadFileResponses = {
+    /**
+     * The File's bytes
+     */
+    200: Blob | File;
+};
+
+export type DownloadFileResponse = DownloadFileResponses[keyof DownloadFileResponses];

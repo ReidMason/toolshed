@@ -12,6 +12,8 @@ import (
 
 	"github.com/ReidMason/toolshed/internal/config"
 	"github.com/ReidMason/toolshed/internal/server"
+	"github.com/ReidMason/toolshed/internal/tools/files"
+	"github.com/ReidMason/toolshed/internal/tools/files/postgres"
 	"github.com/ReidMason/toolshed/web"
 )
 
@@ -43,11 +45,34 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	var repo files.Repository
+	if cfg.DatabaseURL != "" {
+		pg, err := postgres.Open(ctx, cfg.DatabaseURL)
+		if err != nil {
+			return err
+		}
+		defer pg.Close()
+		repo = pg
+	} else {
+		logger.Warn("DATABASE_URL not set, Bundles are kept in memory and lost on restart")
+	}
+
+	var store files.ObjectStore
+	if cfg.S3 != nil {
+		s3, err := files.NewS3Store(ctx, *cfg.S3)
+		if err != nil {
+			return err
+		}
+		store = s3
+	} else {
+		logger.Warn("S3_ENDPOINT not set, Files are kept in memory and lost on restart")
+	}
+
 	handler, cleanup, err := server.New(ctx, server.Config{
 		Logger:  logger,
 		Assets:  web.Assets(),
 		Version: version,
-		Tools:   server.DefaultTools(),
+		Tools:   server.DefaultTools(repo, store),
 	})
 	if err != nil {
 		return err

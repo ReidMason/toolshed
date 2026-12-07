@@ -14,18 +14,152 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
-  /api/files/status:
+  /api/files/bundles:
     get:
-      operationId: getFilesStatus
-      summary: Files tool stub status
+      operationId: listBundles
+      summary: List Bundles, newest first
       responses:
         "200":
-          description: The Files tool is mounted
+          description: All saved Bundles
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/FilesStatus"
+                type: array
+                items:
+                  $ref: "#/components/schemas/Bundle"
+    post:
+      operationId: createBundle
+      summary: Save a Bundle from uploaded Files
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                name:
+                  type: string
+                  description: Optional Bundle name; a random adjective-noun is used when blank
+                file:
+                  type: array
+                  description: Each part's filename is the File's relative path
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        "201":
+          description: The saved Bundle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bundle"
+        "400":
+          description: The upload was malformed or had no Files
+        "409":
+          description: Two or more Files share a relative path; nothing was saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DuplicatePaths"
+  /api/files/bundles/{id}:
+    get:
+      operationId: getBundle
+      summary: Get a Bundle with its Files
+      parameters:
+        - $ref: "#/components/parameters/BundleId"
+      responses:
+        "200":
+          description: The Bundle and its Files
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BundleDetail"
+        "404":
+          description: No such Bundle
+    patch:
+      operationId: renameBundle
+      summary: Rename a Bundle; its Files are unchanged
+      parameters:
+        - $ref: "#/components/parameters/BundleId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+      responses:
+        "200":
+          description: The renamed Bundle
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bundle"
+        "400":
+          description: The name was missing or blank
+        "404":
+          description: No such Bundle
+    delete:
+      operationId: deleteBundle
+      summary: Delete a Bundle and its stored objects immediately
+      parameters:
+        - $ref: "#/components/parameters/BundleId"
+      responses:
+        "204":
+          description: The Bundle was deleted
+        "404":
+          description: No such Bundle
+  /api/files/bundles/{id}/zip:
+    get:
+      operationId: downloadBundleZip
+      summary: Download a Bundle as a streamed zip
+      parameters:
+        - $ref: "#/components/parameters/BundleId"
+      responses:
+        "200":
+          description: A zip of every File at its relative path
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: No such Bundle
+  /api/files/bundles/{id}/files/{path}:
+    get:
+      operationId: downloadFile
+      summary: Download a single File
+      parameters:
+        - $ref: "#/components/parameters/BundleId"
+        - name: path
+          in: path
+          required: true
+          description: The File's relative path; may contain slashes
+          schema:
+            type: string
+          allowReserved: true
+      responses:
+        "200":
+          description: The File's bytes
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: No such Bundle or File
 components:
+  parameters:
+    BundleId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
   schemas:
     Health:
       type: object
@@ -35,9 +169,50 @@ components:
           type: string
         version:
           type: string
-    FilesStatus:
+    DuplicatePaths:
       type: object
-      required: [status]
+      required: [error, paths]
       properties:
-        status:
+        error:
           type: string
+        paths:
+          type: array
+          description: The relative paths that appear more than once
+          items:
+            type: string
+    Bundle:
+      type: object
+      required: [id, name, fileCount, totalSize, createdAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        fileCount:
+          type: integer
+        totalSize:
+          type: integer
+          format: int64
+          description: Total size of all Files in bytes
+        createdAt:
+          type: string
+          format: date-time
+    BundleDetail:
+      allOf:
+        - $ref: "#/components/schemas/Bundle"
+        - type: object
+          required: [files]
+          properties:
+            files:
+              type: array
+              items:
+                $ref: "#/components/schemas/BundleFile"
+    BundleFile:
+      type: object
+      required: [path, size]
+      properties:
+        path:
+          type: string
+        size:
+          type: integer
+          format: int64
