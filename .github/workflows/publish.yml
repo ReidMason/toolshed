@@ -8,10 +8,10 @@ on:
 
 jobs:
   ci:
-    uses: ReidMason/devkit/.github/workflows/ci.yml@v1.1.0
+    uses: ReidMason/devkit/.github/workflows/ci.yml@v1
   publish:
     needs: ci
     permissions:
       contents: read
       packages: write
-    uses: ReidMason/devkit/.github/workflows/publish.yml@v1.1.0
+    uses: ReidMason/devkit/.github/workflows/publish.yml@v1
