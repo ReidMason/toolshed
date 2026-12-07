@@ -69,7 +69,7 @@ function SnippetMenu({ id, name }: { id: string; name: string }) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+        className="flex h-11 w-11 items-center justify-center rounded text-slate-400 hover:bg-slate-800 hover:text-slate-200"
       >
         <EllipsisVertical className="h-4 w-4" aria-hidden />
       </button>
@@ -87,7 +87,7 @@ function SnippetMenu({ id, name }: { id: string; name: string }) {
             type="button"
             role="menuitem"
             onClick={promptRename}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-800"
+            className="flex w-full items-center gap-2 min-h-11 px-3 py-2 text-left text-sm hover:bg-slate-800"
           >
             <Pencil className="h-4 w-4" aria-hidden />
             Rename
@@ -134,15 +134,17 @@ function SnippetList() {
       {data && data.length > 0 && (
         <ul className="flex flex-col divide-y divide-slate-800 rounded-lg border border-slate-800">
           {data.map((snippet) => (
-            <li key={snippet.id} className="flex items-center first:rounded-t-lg last:rounded-b-lg hover:bg-slate-900">
+            <li key={snippet.id} className="flex min-w-0 items-center first:rounded-t-lg last:rounded-b-lg hover:bg-slate-900">
               <Link
                 to="/snippets/$id"
                 params={{ id: snippet.id }}
-                className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 py-3 pl-4"
+                className="flex min-h-11 min-w-0 flex-1 flex-col gap-1 py-3 pl-4 md:flex-row md:items-center md:gap-x-4"
               >
-                <span className="font-medium">{snippet.name}</span>
-                <span className="min-w-0 flex-1 truncate font-mono text-sm text-slate-400">{snippet.preview}</span>
-                <time dateTime={snippet.createdAt} className="text-sm text-slate-500">
+                <span title={snippet.name} className="truncate font-medium">
+                  {snippet.name}
+                </span>
+                <span className="min-w-0 truncate font-mono md:flex-1 text-sm text-slate-400">{snippet.preview}</span>
+                <time dateTime={snippet.createdAt} className="shrink-0 text-sm text-slate-500">
                   {new Date(snippet.createdAt).toLocaleString()}
                 </time>
               </Link>
@@ -159,12 +161,12 @@ function SnippetList() {
 
 export function Snippets() {
   return (
-    <div className="flex max-w-3xl flex-col gap-6">
-      <header className="flex items-center justify-between">
+    <div className="flex min-w-0 max-w-3xl flex-col gap-6">
+      <header className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Snippets</h1>
         <Link
           to="/snippets/new"
-          className="inline-flex items-center gap-1.5 rounded-md bg-sky-600 px-4 py-1.5 font-medium text-white hover:bg-sky-500"
+          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md bg-sky-600 px-4 py-1.5 font-medium text-white hover:bg-sky-500"
         >
           <Plus className="h-4 w-4" aria-hidden />
           New snippet
