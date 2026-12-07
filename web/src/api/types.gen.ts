@@ -4,6 +4,13 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type Snippet = {
+    id: string;
+    name: string;
+    content: string;
+    createdAt: string;
+};
+
 export type Health = {
     status: string;
     version: string;
@@ -38,6 +45,8 @@ export type BundleFile = {
 };
 
 export type BundleId = string;
+
+export type SnippetId = string;
 
 export type GetHealthData = {
     body?: never;
@@ -243,3 +252,89 @@ export type DownloadFileResponses = {
 };
 
 export type DownloadFileResponse = DownloadFileResponses[keyof DownloadFileResponses];
+
+export type CreateSnippetData = {
+    body: {
+        /**
+         * Optional Snippet name; a random adjective-noun is used when blank
+         */
+        name?: string;
+        /**
+         * The text, at most 1 MB
+         */
+        content: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/snippets/snippets';
+};
+
+export type CreateSnippetErrors = {
+    /**
+     * The content was missing, empty or whitespace-only
+     */
+    400: unknown;
+    /**
+     * The content was over 1 MB
+     */
+    413: unknown;
+};
+
+export type CreateSnippetResponses = {
+    /**
+     * The saved Snippet
+     */
+    201: Snippet;
+};
+
+export type CreateSnippetResponse = CreateSnippetResponses[keyof CreateSnippetResponses];
+
+export type GetSnippetData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/snippets/snippets/{id}';
+};
+
+export type GetSnippetErrors = {
+    /**
+     * No such Snippet
+     */
+    404: unknown;
+};
+
+export type GetSnippetResponses = {
+    /**
+     * The Snippet
+     */
+    200: Snippet;
+};
+
+export type GetSnippetResponse = GetSnippetResponses[keyof GetSnippetResponses];
+
+export type GetSnippetRawData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/snippets/snippets/{id}/raw';
+};
+
+export type GetSnippetRawErrors = {
+    /**
+     * No such Snippet
+     */
+    404: unknown;
+};
+
+export type GetSnippetRawResponses = {
+    /**
+     * The exact content
+     */
+    200: string;
+};
+
+export type GetSnippetRawResponse = GetSnippetRawResponses[keyof GetSnippetRawResponses];

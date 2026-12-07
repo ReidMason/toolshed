@@ -152,6 +152,65 @@ paths:
                 format: binary
         "404":
           description: No such Bundle or File
+  /api/snippets/snippets:
+    post:
+      operationId: createSnippet
+      summary: Save a Snippet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                name:
+                  type: string
+                  description: Optional Snippet name; a random adjective-noun is used when blank
+                content:
+                  type: string
+                  description: The text, at most 1 MB
+      responses:
+        "201":
+          description: The saved Snippet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Snippet"
+        "400":
+          description: The content was missing, empty or whitespace-only
+        "413":
+          description: The content was over 1 MB
+  /api/snippets/snippets/{id}:
+    get:
+      operationId: getSnippet
+      summary: Get a Snippet with its content
+      parameters:
+        - $ref: "#/components/parameters/SnippetId"
+      responses:
+        "200":
+          description: The Snippet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Snippet"
+        "404":
+          description: No such Snippet
+  /api/snippets/snippets/{id}/raw:
+    get:
+      operationId: getSnippetRaw
+      summary: Get a Snippet's content as plain text
+      parameters:
+        - $ref: "#/components/parameters/SnippetId"
+      responses:
+        "200":
+          description: The exact content
+          content:
+            text/plain:
+              schema:
+                type: string
+        "404":
+          description: No such Snippet
 components:
   parameters:
     BundleId:
@@ -160,7 +219,26 @@ components:
       required: true
       schema:
         type: string
+    SnippetId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
   schemas:
+    Snippet:
+      type: object
+      required: [id, name, content, createdAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        content:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
     Health:
       type: object
       required: [status, version]
