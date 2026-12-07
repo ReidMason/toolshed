@@ -1,22 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { deleteSnippet, getSnippet, renameSnippet } from "@/api/sdk.gen";
 import { NotFound } from "@/pages/NotFound";
+import { blankNameMessage, ChangeError } from "@/tools/snippets/lib/changeError";
 import { snippetsKey } from "@/tools/snippets/lib/queryKeys";
 import { snippetRawUrl } from "@/tools/snippets/lib/rawUrl";
 
 function RenameSnippet({ id, name }: { id: string; name: string }) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<string | null>(null);
+  const [blank, setBlank] = useState(false);
 
   const rename = useMutation({
     mutationFn: async (newName: string) => {
-      await renameSnippet({ path: { id }, body: { name: newName }, throwOnError: true });
+      const { error, response } = await renameSnippet({ path: { id }, body: { name: newName } });
+      if (error !== undefined || !response?.ok) throw new ChangeError(response?.status);
     },
     onSuccess: async () => {
       setDraft(null);
+      setBlank(false);
       await queryClient.invalidateQueries({ queryKey: snippetsKey });
     },
   });
@@ -33,7 +37,8 @@ function RenameSnippet({ id, name }: { id: string; name: string }) {
       className="flex flex-wrap gap-2"
       onSubmit={(event) => {
         event.preventDefault();
-        rename.mutate(draft);
+        setBlank(draft.trim() === "");
+        if (draft.trim() !== "") rename.mutate(draft);
       }}
     >
       <input
@@ -42,13 +47,14 @@ function RenameSnippet({ id, name }: { id: string; name: string }) {
         onChange={(event) => setDraft(event.target.value)}
         className="rounded border border-slate-700 bg-slate-900 px-2 py-1"
       />
-      <button type="submit" disabled={draft.trim() === "" || rename.isPending} className="text-sky-400">
+      <button type="submit" disabled={rename.isPending} className="text-sky-400">
         Save
       </button>
       <button type="button" onClick={() => setDraft(null)} className="text-slate-400">
         Cancel
       </button>
-      {rename.isError && <p className="text-sm text-red-400">Something went wrong</p>}
+      {blank && <p className="text-sm text-red-400">{blankNameMessage}</p>}
+      {!blank && rename.error && <p className="text-sm text-red-400">{rename.error.message}</p>}
     </form>
   );
 }
@@ -56,6 +62,7 @@ function RenameSnippet({ id, name }: { id: string; name: string }) {
 export function SnippetPage() {
   const { id } = useParams({ from: "/snippets/$id" });
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [copied, setCopied] = useState(false);
   const { data, error, isPending } = useQuery({
     queryKey: [...snippetsKey, id],
@@ -70,11 +77,12 @@ export function SnippetPage() {
 
   const remove = useMutation({
     mutationFn: async () => {
-      await deleteSnippet({ path: { id }, throwOnError: true });
+      const { error, response } = await deleteSnippet({ path: { id } });
+      if (error !== undefined || !response?.ok) throw new ChangeError(response?.status);
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: snippetsKey });
-      window.location.assign("/snippets");
+      await navigate({ to: "/snippets" });
     },
   });
 
@@ -94,9 +102,9 @@ export function SnippetPage() {
 
   return (
     <div className="flex max-w-3xl flex-col gap-4">
-      <a href="/snippets" className="text-sm text-sky-400 hover:underline">
+      <Link to="/snippets" className="text-sm text-sky-400 hover:underline">
         All Snippets
-      </a>
+      </Link>
       <div className="flex items-center gap-4">
         <h1 className="flex-1 text-2xl font-semibold">{data.name}</h1>
         <button type="button" onClick={copy} className="rounded bg-sky-500 px-3 py-1.5 font-medium text-slate-950 hover:bg-sky-400">
@@ -109,7 +117,7 @@ export function SnippetPage() {
           Delete
         </button>
       </div>
-      {remove.isError && <p className="text-sm text-red-400">Something went wrong</p>}
+      {remove.error && <p className="text-sm text-red-400">{remove.error.message}</p>}
       <RenameSnippet key={data.name} id={data.id} name={data.name} />
       <pre className="overflow-x-auto whitespace-pre rounded-lg border border-slate-800 bg-slate-950 p-4 font-mono text-sm">
         {data.content}

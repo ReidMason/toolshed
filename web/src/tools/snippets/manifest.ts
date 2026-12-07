@@ -6,7 +6,7 @@ import { Snippets } from "@/tools/snippets/Snippets";
 export const manifest: ToolManifest = {
   id: "snippets",
   name: "Snippets",
-  description: "Paste text and share it with a link.",
+  description: "Save a Snippet and share it with a link.",
   icon: ClipboardPaste,
   route: "/snippets",
   component: Snippets,

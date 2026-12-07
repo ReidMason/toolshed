@@ -2,8 +2,10 @@ package server_test
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -69,6 +71,9 @@ func TestRawReturnsExactContentAsPlainText(t *testing.T) {
 	if body != "  line1\n<b>line2</b>\n" {
 		t.Fatalf("body = %q", body)
 	}
+	if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Fatalf("X-Content-Type-Options = %q", got)
+	}
 }
 
 func TestEmptyOrWhitespaceContentIsRejected(t *testing.T) {
@@ -85,8 +90,18 @@ func TestContentOverOneMegabyteIsRejected(t *testing.T) {
 	if resp, _ := saveSnippet(t, srv, "n", strings.Repeat("a", 1<<20)); resp.StatusCode != http.StatusCreated {
 		t.Fatalf("exactly 1 MB: status = %d", resp.StatusCode)
 	}
-	if resp, _ := saveSnippet(t, srv, "n", strings.Repeat("a", 1<<20+1)); resp.StatusCode != http.StatusRequestEntityTooLarge {
+	payload := `{"name":"n","content":"` + strings.Repeat("a", 1<<20+1) + `"}`
+	resp, err := srv.Client().Post(srv.URL+"/api/snippets/snippets", "application/json", strings.NewReader(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Fatalf("over 1 MB: status = %d", resp.StatusCode)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	if want := strconv.Itoa(snippets.MaxContentBytes); !strings.Contains(string(body), want) {
+		t.Fatalf("body %q does not mention limit %s", body, want)
 	}
 }
 

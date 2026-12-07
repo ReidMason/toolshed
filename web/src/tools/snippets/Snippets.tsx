@@ -4,23 +4,27 @@ import { EllipsisVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { deleteSnippet, listSnippets, renameSnippet } from "@/api/sdk.gen";
+import { blankNameMessage, ChangeError } from "@/tools/snippets/lib/changeError";
 import { snippetsKey } from "@/tools/snippets/lib/queryKeys";
 
 function SnippetMenu({ id, name }: { id: string; name: string }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [blank, setBlank] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   const remove = useMutation({
     mutationFn: async () => {
-      await deleteSnippet({ path: { id }, throwOnError: true });
+      const { error, response } = await deleteSnippet({ path: { id } });
+      if (error !== undefined || !response?.ok) throw new ChangeError(response?.status);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: snippetsKey }),
   });
 
   const rename = useMutation({
     mutationFn: async (newName: string) => {
-      await renameSnippet({ path: { id }, body: { name: newName }, throwOnError: true });
+      const { error, response } = await renameSnippet({ path: { id }, body: { name: newName } });
+      if (error !== undefined || !response?.ok) throw new ChangeError(response?.status);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: snippetsKey }),
   });
@@ -41,15 +45,20 @@ function SnippetMenu({ id, name }: { id: string; name: string }) {
     };
   }, [open]);
 
+  const failure = blank ? blankNameMessage : (rename.error ?? remove.error)?.message;
+
   const confirmDelete = () => {
     setOpen(false);
+    setBlank(false);
     if (window.confirm(`Delete "${name}"? This cannot be undone.`)) remove.mutate();
   };
 
   const promptRename = () => {
     setOpen(false);
     const newName = window.prompt("Rename Snippet", name)?.trim();
-    if (newName && newName !== name) rename.mutate(newName);
+    if (newName === undefined) return;
+    setBlank(newName === "");
+    if (newName !== "" && newName !== name) rename.mutate(newName);
   };
 
   return (
@@ -64,6 +73,11 @@ function SnippetMenu({ id, name }: { id: string; name: string }) {
       >
         <EllipsisVertical className="h-4 w-4" aria-hidden />
       </button>
+      {failure && !open && (
+        <p role="alert" className="absolute right-0 top-full z-10 mt-1 w-56 rounded-md border border-red-900 bg-slate-900 p-2 text-sm text-red-400">
+          {failure}
+        </p>
+      )}
       {open && (
         <div
           role="menu"
@@ -72,7 +86,7 @@ function SnippetMenu({ id, name }: { id: string; name: string }) {
           <button
             type="button"
             role="menuitem"
-onClick={promptRename}
+            onClick={promptRename}
             className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-800"
           >
             <Pencil className="h-4 w-4" aria-hidden />
@@ -114,7 +128,7 @@ function SnippetList() {
       {error && <p className="text-red-400">Backend unavailable</p>}
       {data?.length === 0 && (
         <p className="rounded-lg border border-dashed border-slate-800 px-4 py-6 text-center text-slate-400">
-          No Snippets yet. Use New Snippet to share your first text.
+          No Snippets yet. Use New Snippet to save your first Snippet.
         </p>
       )}
       {data && data.length > 0 && (

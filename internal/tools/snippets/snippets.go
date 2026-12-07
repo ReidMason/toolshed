@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"math/rand/v2"
@@ -55,6 +56,10 @@ func viewOf(s Snippet) snippetView {
 	return snippetView{ID: s.ID, Name: s.Name, Content: s.Content, CreatedAt: s.CreatedAt}
 }
 
+func summaryOf(s Snippet) snippetSummary {
+	return snippetSummary{ID: s.ID, Name: s.Name, Preview: previewOf(s.Content), CreatedAt: s.CreatedAt}
+}
+
 type snippetSummary struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
@@ -86,7 +91,7 @@ func (t Tool) listSnippets(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]snippetSummary, 0, len(all))
 	for _, s := range all {
-		out = append(out, snippetSummary{ID: s.ID, Name: s.Name, Preview: previewOf(s.Content), CreatedAt: s.CreatedAt})
+		out = append(out, summaryOf(s))
 	}
 	httpx.WriteJSON(w, out)
 }
@@ -99,14 +104,14 @@ func (t Tool) createSnippet(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBytes)).Decode(&body); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			http.Error(w, "content too large", http.StatusRequestEntityTooLarge)
+			tooLargeError(w)
 			return
 		}
 		http.Error(w, "expected JSON body", http.StatusBadRequest)
 		return
 	}
 	if len(body.Content) > MaxContentBytes {
-		http.Error(w, "content too large", http.StatusRequestEntityTooLarge)
+		tooLargeError(w)
 		return
 	}
 	if strings.TrimSpace(body.Content) == "" {
@@ -167,6 +172,7 @@ func (t Tool) rawSnippet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write([]byte(s.Content))
 }
 
@@ -194,6 +200,10 @@ func (t Tool) findSnippet(w http.ResponseWriter, r *http.Request) (Snippet, bool
 		return Snippet{}, false
 	}
 	return s, true
+}
+
+func tooLargeError(w http.ResponseWriter) {
+	http.Error(w, fmt.Sprintf("content exceeds %d bytes", MaxContentBytes), http.StatusRequestEntityTooLarge)
 }
 
 func serverError(w http.ResponseWriter, r *http.Request, op string, err error) {
