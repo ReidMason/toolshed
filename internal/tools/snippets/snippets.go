@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
@@ -40,6 +41,7 @@ func (t Tool) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /snippets/{id}", t.getSnippet)
 	mux.HandleFunc("GET /snippets/{id}/raw", t.rawSnippet)
 	mux.HandleFunc("DELETE /snippets/{id}", t.deleteSnippet)
+	mux.HandleFunc("PATCH /snippets/{id}", t.renameSnippet)
 }
 
 type snippetView struct {
@@ -125,6 +127,33 @@ func (t Tool) createSnippet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (t Tool) getSnippet(w http.ResponseWriter, r *http.Request) {
+	s, ok := t.findSnippet(w, r)
+	if !ok {
+		return
+	}
+	httpx.WriteJSON(w, viewOf(s))
+}
+
+func (t Tool) renameSnippet(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+		http.Error(w, "expected JSON body", http.StatusBadRequest)
+		return
+	}
+	name := strings.TrimSpace(body.Name)
+	if name == "" {
+		http.Error(w, "name is required", http.StatusBadRequest)
+		return
+	}
+	if err := t.repo.Rename(r.Context(), r.PathValue("id"), name); errors.Is(err, ErrSnippetNotFound) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
+		serverError(w, r, "rename snippet", err)
+		return
+	}
 	s, ok := t.findSnippet(w, r)
 	if !ok {
 		return

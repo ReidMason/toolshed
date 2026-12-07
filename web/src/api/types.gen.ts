@@ -365,6 +365,37 @@ export type GetSnippetResponses = {
 
 export type GetSnippetResponse = GetSnippetResponses[keyof GetSnippetResponses];
 
+export type RenameSnippetData = {
+    body: {
+        name: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/snippets/snippets/{id}';
+};
+
+export type RenameSnippetErrors = {
+    /**
+     * The name was missing or blank
+     */
+    400: unknown;
+    /**
+     * No such Snippet
+     */
+    404: unknown;
+};
+
+export type RenameSnippetResponses = {
+    /**
+     * The renamed Snippet
+     */
+    200: Snippet;
+};
+
+export type RenameSnippetResponse = RenameSnippetResponses[keyof RenameSnippetResponses];
+
 export type GetSnippetRawData = {
     body?: never;
     path: {

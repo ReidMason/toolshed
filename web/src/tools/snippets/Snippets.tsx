@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { EllipsisVertical, Plus, Trash2 } from "lucide-react";
+import { EllipsisVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { deleteSnippet, listSnippets } from "@/api/sdk.gen";
+import { deleteSnippet, listSnippets, renameSnippet } from "@/api/sdk.gen";
 import { snippetsKey } from "@/tools/snippets/lib/queryKeys";
 
 function SnippetMenu({ id, name }: { id: string; name: string }) {
@@ -14,6 +14,13 @@ function SnippetMenu({ id, name }: { id: string; name: string }) {
   const remove = useMutation({
     mutationFn: async () => {
       await deleteSnippet({ path: { id }, throwOnError: true });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: snippetsKey }),
+  });
+
+  const rename = useMutation({
+    mutationFn: async (newName: string) => {
+      await renameSnippet({ path: { id }, body: { name: newName }, throwOnError: true });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: snippetsKey }),
   });
@@ -39,6 +46,12 @@ function SnippetMenu({ id, name }: { id: string; name: string }) {
     if (window.confirm(`Delete "${name}"? This cannot be undone.`)) remove.mutate();
   };
 
+  const promptRename = () => {
+    setOpen(false);
+    const newName = window.prompt("Rename Snippet", name)?.trim();
+    if (newName && newName !== name) rename.mutate(newName);
+  };
+
   return (
     <div ref={ref} className="relative">
       <button
@@ -56,6 +69,15 @@ function SnippetMenu({ id, name }: { id: string; name: string }) {
           role="menu"
           className="absolute right-0 z-10 mt-1 w-36 overflow-hidden rounded-md border border-slate-700 bg-slate-900 shadow-lg"
         >
+          <button
+            type="button"
+            role="menuitem"
+onClick={promptRename}
+            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-800"
+          >
+            <Pencil className="h-4 w-4" aria-hidden />
+            Rename
+          </button>
           <button
             type="button"
             role="menuitem"

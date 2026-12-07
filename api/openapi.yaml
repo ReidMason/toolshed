@@ -218,6 +218,32 @@ paths:
           description: The Snippet was deleted
         "404":
           description: No such Snippet
+    patch:
+      operationId: renameSnippet
+      summary: Rename a Snippet; its content is unchanged
+      parameters:
+        - $ref: "#/components/parameters/SnippetId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+      responses:
+        "200":
+          description: The renamed Snippet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Snippet"
+        "400":
+          description: The name was missing or blank
+        "404":
+          description: No such Snippet
   /api/snippets/snippets/{id}/raw:
     get:
       operationId: getSnippetRaw

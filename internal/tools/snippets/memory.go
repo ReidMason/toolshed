@@ -55,3 +55,15 @@ func (r *MemoryRepository) Delete(_ context.Context, id string) error {
 	}
 	return ErrSnippetNotFound
 }
+
+func (r *MemoryRepository) Rename(_ context.Context, id, name string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.snippets {
+		if r.snippets[i].ID == id {
+			r.snippets[i].Name = name
+			return nil
+		}
+	}
+	return ErrSnippetNotFound
+}

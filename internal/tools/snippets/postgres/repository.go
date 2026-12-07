@@ -147,3 +147,15 @@ func (r *Repository) Delete(ctx context.Context, id string) error {
 	}
 	return nil
 }
+
+// Rename changes the Snippet's name, or returns snippets.ErrSnippetNotFound.
+func (r *Repository) Rename(ctx context.Context, id, name string) error {
+	tag, err := r.pool.Exec(ctx, "UPDATE snippets_snippets SET name = $2 WHERE id = $1", id, name)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return snippets.ErrSnippetNotFound
+	}
+	return nil
+}
