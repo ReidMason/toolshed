@@ -68,7 +68,7 @@ export function AppShell() {
   }, [drawerOpen]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100 md:flex-row">
+    <div className="flex min-h-dvh flex-col bg-slate-950 text-slate-100 md:flex-row">
       <header inert={drawerOpen} className="flex items-center gap-2 border-b border-slate-800 p-1 md:hidden">
         <button ref={hamburger} type="button" aria-label="Open menu" aria-expanded={drawerOpen} className={iconButtonClass} onClick={() => setDrawerOpen(true)}>
           <Menu className="size-5" />
