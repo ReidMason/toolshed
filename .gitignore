@@ -4,3 +4,5 @@ web/dist/*
 web/node_modules/
 .DS_Store
 .env
+web/test-results/
+web/playwright-report/
