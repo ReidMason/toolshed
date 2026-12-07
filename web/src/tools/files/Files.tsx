@@ -1,8 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
+import { useState } from "react";
 
 import { listBundles } from "@/api/sdk.gen";
+import { NewBundleDialog } from "@/tools/files/NewBundleDialog";
 import { bundlesKey } from "@/tools/files/lib/queryKeys";
 import { formatSize } from "@/tools/files/lib/size";
 
@@ -59,19 +61,23 @@ function BundleList() {
 }
 
 export function Files() {
+  const [creating, setCreating] = useState(false);
+
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <header className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Files</h1>
-        <Link
-          to="/files/new"
+        <button
+          type="button"
+          onClick={() => setCreating(true)}
           className="inline-flex items-center gap-1.5 rounded-md bg-sky-600 px-4 py-1.5 font-medium text-white hover:bg-sky-500"
         >
           <Plus className="h-4 w-4" aria-hidden />
           New Bundle
-        </Link>
+        </button>
       </header>
       <BundleList />
+      {creating && <NewBundleDialog onClose={() => setCreating(false)} />}
     </div>
   );
 }
