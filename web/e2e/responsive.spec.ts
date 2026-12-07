@@ -8,15 +8,15 @@ const interactive = "a[href], button, input:not([type=hidden]), select, textarea
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "Main" });
 
-async function undersizedControls(page: Page) {
-  return page.evaluate((selector) => {
-    return [...document.querySelectorAll<HTMLElement>(selector)]
+async function undersizedControls(page: Page, rootSelector = "body") {
+  return page.evaluate(([selector, root]) => {
+    return [...document.querySelectorAll<HTMLElement>(root)].flatMap((r) => [...r.querySelectorAll<HTMLElement>(selector)])
       .filter((el) => {
         const rect = el.getBoundingClientRect();
         return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== "hidden" && rect.height < 44;
       })
       .map((el) => `${el.tagName.toLowerCase()} "${(el.textContent ?? "").trim().slice(0, 30)}" ${Math.round(el.getBoundingClientRect().height)}px`);
-  }, interactive);
+  }, [interactive, rootSelector]);
 }
 
 test.beforeAll(async ({ request }) => {
@@ -76,3 +76,29 @@ test.describe("at md and above", () => {
     await expect(page.getByRole("button", { name: "Open menu" })).toBeHidden();
   });
 });
+
+for (const width of [360, 390]) {
+  test(`New Bundle dialog with long paths pending fits ${width}px with 44px controls`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/files");
+    await page.getByRole("button", { name: "New Bundle" }).click();
+    const dialog = page.getByRole("dialog", { name: "New Bundle" });
+    await expect(dialog).toBeVisible();
+
+    const longName = `${"a-very-long-file-name-".repeat(9)}.txt`;
+    await dialog.locator("input[type=file]:not([webkitdirectory])").setInputFiles([
+      { name: longName, mimeType: "text/plain", buffer: Buffer.from("one") },
+      { name: `second-${longName}`, mimeType: "text/plain", buffer: Buffer.from("two") },
+    ]);
+    await expect(dialog.getByLabel("Bundle name")).toBeVisible();
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, "page horizontal overflow in px").toBeLessThanOrEqual(0);
+    const box = await dialog.boundingBox();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    const dialogOverflow = await dialog.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(dialogOverflow, "dialog horizontal overflow in px").toBeLessThanOrEqual(0);
+    expect(await undersizedControls(page, "dialog")).toEqual([]);
+  });
+}
