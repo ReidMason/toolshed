@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && touch dist/.gitkeep",
+    "build": "tsc --noEmit && tsc -p e2e && vite build && touch dist/.gitkeep",
     "lint": "eslint . && knip",
     "test": "vitest run",
     "test:e2e": "pnpm build && playwright test",
