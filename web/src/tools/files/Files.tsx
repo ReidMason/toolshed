@@ -49,20 +49,20 @@ function BundleMenu({ id, name }: { id: string; name: string }) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+        className="flex min-h-11 min-w-11 items-center justify-center rounded text-slate-400 hover:bg-slate-800 hover:text-slate-200"
       >
         <EllipsisVertical className="h-4 w-4" aria-hidden />
       </button>
       {open && (
         <div
           role="menu"
-          className="absolute right-0 z-10 mt-1 w-36 overflow-hidden rounded-md border border-slate-700 bg-slate-900 shadow-lg"
+          className="absolute right-0 z-10 mt-1 w-40 overflow-hidden rounded-md border border-slate-700 bg-slate-900 shadow-lg"
         >
           <button
             type="button"
             role="menuitem"
             onClick={confirmDelete}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-red-400 hover:bg-slate-800"
+            className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm text-red-400 hover:bg-slate-800"
           >
             <Trash2 className="h-4 w-4" aria-hidden />
             Delete
@@ -104,18 +104,19 @@ function BundleList() {
               <Link
                 to="/files/$id"
                 params={{ id: bundle.id }}
-                className="flex flex-1 flex-wrap items-center gap-x-4 py-3 pl-4"
+                title={bundle.name}
+                className="flex min-h-11 min-w-0 flex-1 flex-col gap-1 py-3 pl-4 md:flex-row md:items-center md:gap-x-4"
               >
-                <span className="flex-1 font-medium">{bundle.name}</span>
-                <span className="text-sm tabular-nums text-slate-400">
-                  {bundle.fileCount} {bundle.fileCount === 1 ? "file" : "files"}
+                <span className="min-w-0 truncate font-medium md:flex-1">{bundle.name}</span>
+                <span className="flex flex-wrap gap-x-4 text-sm tabular-nums text-slate-400">
+                  <span>
+                    {bundle.fileCount} {bundle.fileCount === 1 ? "file" : "files"}
+                  </span>
+                  <span>{formatSize(bundle.totalSize)}</span>
+                  <time dateTime={bundle.createdAt} className="text-slate-500">
+                    {new Date(bundle.createdAt).toLocaleString()}
+                  </time>
                 </span>
-                <span className="w-20 text-right text-sm tabular-nums text-slate-400">
-                  {formatSize(bundle.totalSize)}
-                </span>
-                <time dateTime={bundle.createdAt} className="text-sm text-slate-500">
-                  {new Date(bundle.createdAt).toLocaleString()}
-                </time>
               </Link>
               <div className="px-2">
                 <BundleMenu id={bundle.id} name={bundle.name} />
@@ -132,13 +133,13 @@ export function Files() {
   const [creating, setCreating] = useState(false);
 
   return (
-    <div className="flex max-w-3xl flex-col gap-6">
-      <header className="flex items-center justify-between">
+    <div className="flex min-w-0 max-w-3xl flex-col gap-6">
+      <header className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Files</h1>
         <button
           type="button"
           onClick={() => setCreating(true)}
-          className="inline-flex items-center gap-1.5 rounded-md bg-sky-600 px-4 py-1.5 font-medium text-white hover:bg-sky-500"
+          className="inline-flex items-center gap-1.5 min-h-11 rounded-md bg-sky-600 px-4 font-medium text-white hover:bg-sky-500"
         >
           <Plus className="h-4 w-4" aria-hidden />
           New Bundle

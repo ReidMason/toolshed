@@ -19,9 +19,18 @@ async function undersizedControls(page: Page) {
   }, interactive);
 }
 
+let bundleId = "";
+
 test.beforeAll(async ({ request }) => {
-  await seedWorstCaseData(request);
+  ({ bundleId } = await seedWorstCaseData(request));
 });
+
+async function expectFits(page: Page) {
+  await page.waitForLoadState("networkidle");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow, "horizontal overflow in px").toBeLessThanOrEqual(0);
+  expect(await undersizedControls(page)).toEqual([]);
+}
 
 for (const width of [360, 390]) {
   for (const route of routes) {
@@ -36,6 +45,34 @@ for (const width of [360, 390]) {
       expect(await undersizedControls(page)).toEqual([]);
     });
   }
+}
+
+for (const width of [360, 390]) {
+  test.describe(`files at ${width}px`, () => {
+    test.use({ viewport: { width, height: 800 } });
+
+    test("bundle page fits", async ({ page }) => {
+      await page.goto(`/files/${bundleId}`);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expectFits(page);
+    });
+
+    test("row menu opens inside the viewport", async ({ page }) => {
+      await page.goto("/files");
+      await page.getByRole("button", { name: /^Actions for/ }).first().click();
+      const box = await page.getByRole("menu").boundingBox();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+      await expectFits(page);
+    });
+
+    test("new bundle dialog fits", async ({ page }) => {
+      await page.goto("/files");
+      await page.getByRole("button", { name: "New Bundle" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await expectFits(page);
+    });
+  });
 }
 
 test.describe("below md", () => {
