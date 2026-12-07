@@ -34,7 +34,7 @@ export function SnippetPage() {
   return (
     <div className="flex max-w-3xl flex-col gap-4">
       <a href="/snippets" className="text-sm text-sky-400 hover:underline">
-        New Snippet
+        All Snippets
       </a>
       <div className="flex items-center gap-4">
         <h1 className="flex-1 text-2xl font-semibold">{data.name}</h1>

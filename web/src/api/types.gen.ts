@@ -11,6 +11,16 @@ export type Snippet = {
     createdAt: string;
 };
 
+export type SnippetSummary = {
+    id: string;
+    name: string;
+    /**
+     * The first non-blank line of the content, truncated
+     */
+    preview: string;
+    createdAt: string;
+};
+
 export type Health = {
     status: string;
     version: string;
@@ -252,6 +262,22 @@ export type DownloadFileResponses = {
 };
 
 export type DownloadFileResponse = DownloadFileResponses[keyof DownloadFileResponses];
+
+export type ListSnippetsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/snippets/snippets';
+};
+
+export type ListSnippetsResponses = {
+    /**
+     * All saved Snippets
+     */
+    200: Array<SnippetSummary>;
+};
+
+export type ListSnippetsResponse = ListSnippetsResponses[keyof ListSnippetsResponses];
 
 export type CreateSnippetData = {
     body: {
