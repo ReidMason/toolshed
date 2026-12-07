@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { deleteBundle, listBundles } from "@/api/sdk.gen";
 import { NewBundleDialog } from "@/tools/files/NewBundleDialog";
+import { menuTriggerClass } from "@/lib/classes";
 import { bundlesKey } from "@/tools/files/lib/queryKeys";
 import { formatSize } from "@/tools/files/lib/size";
 
@@ -49,7 +50,7 @@ function BundleMenu({ id, name }: { id: string; name: string }) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex min-h-11 min-w-11 items-center justify-center rounded text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+        className={menuTriggerClass}
       >
         <EllipsisVertical className="h-4 w-4" aria-hidden />
       </button>

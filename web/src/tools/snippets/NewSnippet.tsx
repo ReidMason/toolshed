@@ -40,7 +40,7 @@ export function NewSnippet() {
         <input
           value={name}
           onChange={(event) => setName(event.target.value)}
-          className="min-h-11 rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 text-slate-100 focus:border-sky-400 focus:outline-none"
+          className="min-h-11 rounded-md border border-slate-700 bg-slate-950 px-3 text-slate-100 focus:border-sky-400 focus:outline-none"
         />
       </label>
       <label className="flex flex-col gap-1 text-sm">
@@ -58,7 +58,7 @@ export function NewSnippet() {
         <button
           type="submit"
           disabled={save.isPending}
-          className="min-h-11 rounded-md bg-sky-600 px-5 py-1.5 font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+          className="min-h-11 rounded-md bg-sky-600 px-5 font-medium text-white hover:bg-sky-500 disabled:opacity-50"
         >
           {save.isPending ? "Saving" : "Save Snippet"}
         </button>

@@ -4,6 +4,7 @@ import { EllipsisVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { deleteSnippet, listSnippets, renameSnippet } from "@/api/sdk.gen";
+import { menuTriggerClass } from "@/lib/classes";
 import { blankNameMessage, ChangeError } from "@/tools/snippets/lib/changeError";
 import { snippetsKey } from "@/tools/snippets/lib/queryKeys";
 
@@ -69,7 +70,7 @@ function SnippetMenu({ id, name }: { id: string; name: string }) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex h-11 w-11 items-center justify-center rounded text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+        className={menuTriggerClass}
       >
         <EllipsisVertical className="h-4 w-4" aria-hidden />
       </button>
@@ -87,7 +88,7 @@ function SnippetMenu({ id, name }: { id: string; name: string }) {
             type="button"
             role="menuitem"
             onClick={promptRename}
-            className="flex w-full items-center gap-2 min-h-11 px-3 py-2 text-left text-sm hover:bg-slate-800"
+            className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm hover:bg-slate-800"
           >
             <Pencil className="h-4 w-4" aria-hidden />
             Rename
@@ -96,7 +97,7 @@ function SnippetMenu({ id, name }: { id: string; name: string }) {
             type="button"
             role="menuitem"
             onClick={confirmDelete}
-            className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-red-400 hover:bg-slate-800"
+            className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm text-red-400 hover:bg-slate-800"
           >
             <Trash2 className="h-4 w-4" aria-hidden />
             Delete
@@ -166,7 +167,7 @@ export function Snippets() {
         <h1 className="text-2xl font-semibold">Snippets</h1>
         <Link
           to="/snippets/new"
-          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md bg-sky-600 px-4 py-1.5 font-medium text-white hover:bg-sky-500"
+          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md bg-sky-600 px-4 font-medium text-white hover:bg-sky-500"
         >
           <Plus className="h-4 w-4" aria-hidden />
           New snippet

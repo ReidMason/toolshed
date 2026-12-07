@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { deleteSnippet, getSnippet, renameSnippet } from "@/api/sdk.gen";
+import { textLinkClass } from "@/lib/classes";
 import { NotFound } from "@/pages/NotFound";
 import { blankNameMessage, ChangeError } from "@/tools/snippets/lib/changeError";
 import { snippetsKey } from "@/tools/snippets/lib/queryKeys";
@@ -27,7 +28,7 @@ function RenameSnippet({ id, name }: { id: string; name: string }) {
 
   if (draft === null) {
     return (
-      <button type="button" onClick={() => setDraft(name)} className="inline-flex min-h-11 w-fit items-center text-sm text-sky-400 hover:underline">
+      <button type="button" onClick={() => setDraft(name)} className={textLinkClass}>
         Rename
       </button>
     );
@@ -45,7 +46,7 @@ function RenameSnippet({ id, name }: { id: string; name: string }) {
         aria-label="Snippet name"
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
-        className="min-h-11 min-w-0 flex-1 rounded border border-slate-700 bg-slate-900 px-2 py-1"
+        className="min-h-11 min-w-0 flex-1 rounded border border-slate-700 bg-slate-900 px-2"
       />
       <button type="submit" disabled={rename.isPending} className="min-h-11 px-2 text-sky-400">
         Save
@@ -102,13 +103,13 @@ export function SnippetPage() {
 
   return (
     <div className="flex min-w-0 max-w-3xl flex-col gap-4">
-      <Link to="/snippets" className="inline-flex min-h-11 w-fit items-center text-sm text-sky-400 hover:underline">
+      <Link to="/snippets" className={textLinkClass}>
         All Snippets
       </Link>
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-4">
         <h1 className="min-w-0 flex-1 break-words text-2xl font-semibold">{data.name}</h1>
         <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={copy} className="min-h-11 rounded bg-sky-500 px-4 py-1.5 font-medium text-slate-950 hover:bg-sky-400">
+        <button type="button" onClick={copy} className="min-h-11 rounded bg-sky-500 px-4 font-medium text-slate-950 hover:bg-sky-400">
           {copied ? "Copied" : "Copy"}
         </button>
         <a href={snippetRawUrl(data.id)} className="inline-flex min-h-11 items-center px-3 text-sky-400 hover:underline">

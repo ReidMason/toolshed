@@ -3,6 +3,7 @@ import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { deleteBundle, getBundle, renameBundle } from "@/api/sdk.gen";
+import { textLinkClass } from "@/lib/classes";
 import { bundlesKey } from "@/tools/files/lib/queryKeys";
 import { bundleZipUrl, fileDownloadUrl } from "@/tools/files/lib/downloadUrl";
 import { formatSize } from "@/tools/files/lib/size";
@@ -93,7 +94,7 @@ export function BundlePage() {
 
   return (
     <div className="flex min-w-0 max-w-3xl flex-col gap-4">
-      <a href="/files" className="flex min-h-11 items-center text-sm text-sky-400 hover:underline">
+      <a href="/files" className={textLinkClass}>
         All Bundles
       </a>
       <div className="flex flex-wrap items-center gap-4">

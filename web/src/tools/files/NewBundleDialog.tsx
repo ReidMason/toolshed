@@ -175,7 +175,7 @@ function Uploader({ onSaved }: { onSaved: () => void }) {
           </ul>
           {duplicates.length > 0 && <DuplicateList paths={duplicates} />}
           <div className="flex flex-wrap items-end gap-3 border-t border-slate-800 pt-4">
-            <label className="flex min-w-0 basis-full flex-col sm:basis-48 sm:flex-1 gap-1 text-sm">
+            <label className="flex min-w-0 basis-full flex-col gap-1 md:basis-48 md:flex-1 text-sm">
               <span className="text-slate-400">Bundle name</span>
               <input
                 value={name}
