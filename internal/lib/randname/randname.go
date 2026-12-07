@@ -1,4 +1,4 @@
-package files
+package randname
 
 var adjectives = []string{
 	"brave", "calm", "clever", "cosmic", "cozy", "eager", "fancy", "gentle", "happy", "jolly",
@@ -12,6 +12,7 @@ var nouns = []string{
 	"marmot", "newt", "ocelot", "parrot", "quail", "robin", "stoat", "toucan", "vole", "wombat",
 }
 
-func randomName(intn func(int) int) string {
+// Name returns an adjective-noun pair using intn to pick each word.
+func Name(intn func(int) int) string {
 	return adjectives[intn(len(adjectives))] + "-" + nouns[intn(len(nouns))]
 }

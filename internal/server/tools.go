@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/ReidMason/toolshed/internal/tools/files"
+	"github.com/ReidMason/toolshed/internal/tools/snippets"
 )
 
 // Tool is a backend tool mounted under /api/<ID> on its own mux.
@@ -13,16 +14,20 @@ type Tool interface {
 }
 
 // DefaultTools returns the backend tools shipped with the application.
-// A nil repo or store falls back to in-memory storage.
-func DefaultTools(repo files.Repository, store files.ObjectStore) []Tool {
+// A nil repository or store falls back to in-memory storage.
+func DefaultTools(repo files.Repository, store files.ObjectStore, snippetRepo snippets.Repository) []Tool {
 	if repo == nil {
 		repo = files.NewMemoryRepository()
 	}
 	if store == nil {
 		store = files.NewMemoryStore()
 	}
+	if snippetRepo == nil {
+		snippetRepo = snippets.NewMemoryRepository()
+	}
 	return []Tool{
 		files.New(store, repo),
+		snippets.New(snippetRepo),
 	}
 }
 

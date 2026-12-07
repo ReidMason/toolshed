@@ -152,6 +152,113 @@ paths:
                 format: binary
         "404":
           description: No such Bundle or File
+  /api/snippets/snippets:
+    get:
+      operationId: listSnippets
+      summary: List Snippets, newest first, without their content
+      responses:
+        "200":
+          description: All saved Snippets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SnippetSummary"
+    post:
+      operationId: createSnippet
+      summary: Save a Snippet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                name:
+                  type: string
+                  description: Optional Snippet name; a random adjective-noun is used when blank
+                content:
+                  type: string
+                  description: The text, at most 1 MB
+      responses:
+        "201":
+          description: The saved Snippet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Snippet"
+        "400":
+          description: The content was missing, empty or whitespace-only
+        "413":
+          description: The content was over 1 MB
+  /api/snippets/snippets/{id}:
+    get:
+      operationId: getSnippet
+      summary: Get a Snippet with its content
+      parameters:
+        - $ref: "#/components/parameters/SnippetId"
+      responses:
+        "200":
+          description: The Snippet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Snippet"
+        "404":
+          description: No such Snippet
+    delete:
+      operationId: deleteSnippet
+      summary: Delete a Snippet
+      parameters:
+        - $ref: "#/components/parameters/SnippetId"
+      responses:
+        "204":
+          description: The Snippet was deleted
+        "404":
+          description: No such Snippet
+    patch:
+      operationId: renameSnippet
+      summary: Rename a Snippet; its content is unchanged
+      parameters:
+        - $ref: "#/components/parameters/SnippetId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+      responses:
+        "200":
+          description: The renamed Snippet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Snippet"
+        "400":
+          description: The name was missing or blank
+        "404":
+          description: No such Snippet
+  /api/snippets/snippets/{id}/raw:
+    get:
+      operationId: getSnippetRaw
+      summary: Get a Snippet's content as plain text
+      parameters:
+        - $ref: "#/components/parameters/SnippetId"
+      responses:
+        "200":
+          description: The exact content
+          content:
+            text/plain:
+              schema:
+                type: string
+        "404":
+          description: No such Snippet
 components:
   parameters:
     BundleId:
@@ -160,7 +267,40 @@ components:
       required: true
       schema:
         type: string
+    SnippetId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
   schemas:
+    Snippet:
+      type: object
+      required: [id, name, content, createdAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        content:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    SnippetSummary:
+      type: object
+      required: [id, name, preview, createdAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        preview:
+          type: string
+          description: The first non-blank line of the content, truncated
+        createdAt:
+          type: string
+          format: date-time
     Health:
       type: object
       required: [status, version]

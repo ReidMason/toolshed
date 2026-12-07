@@ -10,7 +10,7 @@ import {
   pickedPath,
 } from "@/tools/files/lib/paths";
 import { bundlesKey } from "@/tools/files/lib/queryKeys";
-import { randomName } from "@/tools/files/lib/randomName";
+import { randomName } from "@/lib/randomName";
 import { formatSize } from "@/tools/files/lib/size";
 import { type Upload, UploadCancelled, UploadError, uploadBundle } from "@/tools/files/lib/uploadBundle";
 

@@ -1,4 +1,4 @@
-package files
+package randname
 
 import (
 	"regexp"
@@ -8,7 +8,7 @@ import (
 func TestRandomNameIsAdjectiveNoun(t *testing.T) {
 	re := regexp.MustCompile(`^[a-z]+-[a-z]+$`)
 	for i := range len(adjectives) * len(nouns) {
-		name := randomName(func(n int) int { return i % n })
+		name := Name(func(n int) int { return i % n })
 		if !re.MatchString(name) {
 			t.Fatalf("name = %q", name)
 		}
@@ -16,7 +16,7 @@ func TestRandomNameIsAdjectiveNoun(t *testing.T) {
 }
 
 func TestRandomNameUsesBothLists(t *testing.T) {
-	name := randomName(func(int) int { return 0 })
+	name := Name(func(int) int { return 0 })
 	if want := adjectives[0] + "-" + nouns[0]; name != want {
 		t.Fatalf("name = %q, want %q", name, want)
 	}

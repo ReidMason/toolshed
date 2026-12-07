@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateBundleData, CreateBundleErrors, CreateBundleResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, ListBundlesData, ListBundlesResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses } from './types.gen';
+import type { CreateBundleData, CreateBundleErrors, CreateBundleResponses, CreateSnippetData, CreateSnippetErrors, CreateSnippetResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DeleteSnippetData, DeleteSnippetErrors, DeleteSnippetResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, GetSnippetData, GetSnippetErrors, GetSnippetRawData, GetSnippetRawErrors, GetSnippetRawResponses, GetSnippetResponses, ListBundlesData, ListBundlesResponses, ListSnippetsData, ListSnippetsResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses, RenameSnippetData, RenameSnippetErrors, RenameSnippetResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -72,3 +72,47 @@ export const downloadBundleZip = <ThrowOnError extends boolean = false>(options:
  * Download a single File
  */
 export const downloadFile = <ThrowOnError extends boolean = false>(options: Options<DownloadFileData, ThrowOnError>): RequestResult<DownloadFileResponses, DownloadFileErrors, ThrowOnError> => (options.client ?? client).get<DownloadFileResponses, DownloadFileErrors, ThrowOnError>({ url: '/api/files/bundles/{id}/files/{path}', ...options });
+
+/**
+ * List Snippets, newest first, without their content
+ */
+export const listSnippets = <ThrowOnError extends boolean = false>(options?: Options<ListSnippetsData, ThrowOnError>): RequestResult<ListSnippetsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListSnippetsResponses, unknown, ThrowOnError>({ url: '/api/snippets/snippets', ...options });
+
+/**
+ * Save a Snippet
+ */
+export const createSnippet = <ThrowOnError extends boolean = false>(options: Options<CreateSnippetData, ThrowOnError>): RequestResult<CreateSnippetResponses, CreateSnippetErrors, ThrowOnError> => (options.client ?? client).post<CreateSnippetResponses, CreateSnippetErrors, ThrowOnError>({
+    url: '/api/snippets/snippets',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a Snippet
+ */
+export const deleteSnippet = <ThrowOnError extends boolean = false>(options: Options<DeleteSnippetData, ThrowOnError>): RequestResult<DeleteSnippetResponses, DeleteSnippetErrors, ThrowOnError> => (options.client ?? client).delete<DeleteSnippetResponses, DeleteSnippetErrors, ThrowOnError>({ url: '/api/snippets/snippets/{id}', ...options });
+
+/**
+ * Get a Snippet with its content
+ */
+export const getSnippet = <ThrowOnError extends boolean = false>(options: Options<GetSnippetData, ThrowOnError>): RequestResult<GetSnippetResponses, GetSnippetErrors, ThrowOnError> => (options.client ?? client).get<GetSnippetResponses, GetSnippetErrors, ThrowOnError>({ url: '/api/snippets/snippets/{id}', ...options });
+
+/**
+ * Rename a Snippet; its content is unchanged
+ */
+export const renameSnippet = <ThrowOnError extends boolean = false>(options: Options<RenameSnippetData, ThrowOnError>): RequestResult<RenameSnippetResponses, RenameSnippetErrors, ThrowOnError> => (options.client ?? client).patch<RenameSnippetResponses, RenameSnippetErrors, ThrowOnError>({
+    url: '/api/snippets/snippets/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get a Snippet's content as plain text
+ */
+export const getSnippetRaw = <ThrowOnError extends boolean = false>(options: Options<GetSnippetRawData, ThrowOnError>): RequestResult<GetSnippetRawResponses, GetSnippetRawErrors, ThrowOnError> => (options.client ?? client).get<GetSnippetRawResponses, GetSnippetRawErrors, ThrowOnError>({ url: '/api/snippets/snippets/{id}/raw', ...options });

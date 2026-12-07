@@ -14,6 +14,8 @@ import (
 	"github.com/ReidMason/toolshed/internal/server"
 	"github.com/ReidMason/toolshed/internal/tools/files"
 	"github.com/ReidMason/toolshed/internal/tools/files/postgres"
+	"github.com/ReidMason/toolshed/internal/tools/snippets"
+	snippetspg "github.com/ReidMason/toolshed/internal/tools/snippets/postgres"
 	"github.com/ReidMason/toolshed/web"
 )
 
@@ -46,6 +48,7 @@ func run() error {
 	defer stop()
 
 	var repo files.Repository
+	var snippetRepo snippets.Repository
 	if cfg.DatabaseURL != "" {
 		pg, err := postgres.Open(ctx, cfg.DatabaseURL)
 		if err != nil {
@@ -53,8 +56,15 @@ func run() error {
 		}
 		defer pg.Close()
 		repo = pg
+
+		snippetsPG, err := snippetspg.Open(ctx, cfg.DatabaseURL)
+		if err != nil {
+			return err
+		}
+		defer snippetsPG.Close()
+		snippetRepo = snippetsPG
 	} else {
-		logger.Warn("DATABASE_URL not set, Bundles are kept in memory and lost on restart")
+		logger.Warn("DATABASE_URL not set, Bundles and Snippets are kept in memory and lost on restart")
 	}
 
 	var store files.ObjectStore
@@ -72,7 +82,7 @@ func run() error {
 		Logger:  logger,
 		Assets:  web.Assets(),
 		Version: version,
-		Tools:   server.DefaultTools(repo, store),
+		Tools:   server.DefaultTools(repo, store, snippetRepo),
 	})
 	if err != nil {
 		return err
