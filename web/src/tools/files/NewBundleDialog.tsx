@@ -120,7 +120,7 @@ function Uploader({ onSaved }: { onSaved: () => void }) {
         <p className={pending.length === 0 ? "text-slate-300" : "flex-1 text-sm text-slate-400"}>
           {pending.length === 0 ? "Drop files or a directory here" : "Drop more to add them"}
         </p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-center gap-2">
           <button
             type="button"
             onClick={() => input.current?.click()}
@@ -158,7 +158,7 @@ function Uploader({ onSaved }: { onSaved: () => void }) {
                     {group.indices.length} {group.indices.length === 1 ? "file" : "files"}
                   </span>
                 )}
-                <span className="w-20 text-right tabular-nums text-slate-400">{formatSize(group.size)}</span>
+                <span className="w-16 shrink-0 text-right tabular-nums text-slate-400">{formatSize(group.size)}</span>
                 <button
                   type="button"
                   aria-label={`Remove ${group.name}`}
