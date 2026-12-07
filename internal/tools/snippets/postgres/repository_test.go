@@ -1,0 +1,65 @@
+package postgres_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ReidMason/toolshed/internal/tools/snippets"
+	"github.com/ReidMason/toolshed/internal/tools/snippets/postgres"
+)
+
+func openRepo(t *testing.T) *postgres.Repository {
+	t.Helper()
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	repo, err := postgres.Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(repo.Close)
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if _, err := pool.Exec(ctx, "TRUNCATE snippets_snippets"); err != nil {
+		t.Fatal(err)
+	}
+	return repo
+}
+
+func TestCreatedSnippetIsReturnedByGet(t *testing.T) {
+	repo := openRepo(t)
+	ctx := context.Background()
+	want := snippets.Snippet{
+		ID:        "s1",
+		Name:      "brave-otter",
+		Content:   "  line one\n\tline two\n",
+		CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
+	}
+	if err := repo.Create(ctx, want); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.Get(ctx, "s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != want.ID || got.Name != want.Name || got.Content != want.Content || !got.CreatedAt.Equal(want.CreatedAt) {
+		t.Fatalf("snippet = %+v, want %+v", got, want)
+	}
+}
+
+func TestGetUnknownSnippetIsNotFound(t *testing.T) {
+	repo := openRepo(t)
+	if _, err := repo.Get(context.Background(), "missing"); !errors.Is(err, snippets.ErrSnippetNotFound) {
+		t.Fatalf("err = %v", err)
+	}
+}
