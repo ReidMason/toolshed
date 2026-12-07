@@ -1,26 +1,76 @@
-import { Link, Outlet } from "@tanstack/react-router";
-import { Home } from "lucide-react";
+import { Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { Home, Menu, X } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import { tools } from "@/lib/tools";
 
-const linkClass = "flex items-center gap-2 rounded px-3 py-2 text-slate-300 hover:bg-slate-800";
+const linkClass = "flex min-h-11 items-center gap-2 rounded px-3 py-2 text-slate-300 hover:bg-slate-800 md:min-h-0";
+const activeClass = `${linkClass} bg-slate-800`;
+const iconButtonClass = "flex size-11 shrink-0 items-center justify-center rounded text-slate-300 hover:bg-slate-800";
+
+function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+  return (
+    <>
+      <Link to="/" className={linkClass} activeOptions={{ exact: true }} activeProps={{ className: activeClass }} onClick={onNavigate}>
+        <Home className="size-4" />
+        Toolshed
+      </Link>
+      {tools.map((tool) => (
+        <Link key={tool.id} to={tool.route} className={linkClass} activeProps={{ className: activeClass }} onClick={onNavigate}>
+          <tool.icon className="size-4" />
+          {tool.name}
+        </Link>
+      ))}
+    </>
+  );
+}
+
+function useCurrentTitle() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const tool = tools.find((t) => pathname === t.route || pathname.startsWith(`${t.route}/`));
+  return tool?.name ?? "Toolshed";
+}
 
 export function AppShell() {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const title = useCurrentTitle();
+  const closeDrawer = () => setDrawerOpen(false);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDrawerOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
+
   return (
-    <div className="flex min-h-screen bg-slate-950 text-slate-100">
-      <nav className="flex w-56 shrink-0 flex-col gap-1 border-r border-slate-800 p-3">
-        <Link to="/" className={linkClass} activeOptions={{ exact: true }} activeProps={{ className: `${linkClass} bg-slate-800` }}>
-          <Home className="size-4" />
-          Toolshed
+    <div className="flex min-h-screen flex-col bg-slate-950 text-slate-100 md:flex-row">
+      <header className="flex items-center gap-2 border-b border-slate-800 p-1 md:hidden">
+        <button type="button" aria-label="Open menu" aria-expanded={drawerOpen} className={iconButtonClass} onClick={() => setDrawerOpen(true)}>
+          <Menu className="size-5" />
+        </button>
+        <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
+        <Link to="/" aria-label="Home" className={iconButtonClass}>
+          <Home className="size-5" />
         </Link>
-        {tools.map((tool) => (
-          <Link key={tool.id} to={tool.route} className={linkClass} activeProps={{ className: `${linkClass} bg-slate-800` }}>
-            <tool.icon className="size-4" />
-            {tool.name}
-          </Link>
-        ))}
+      </header>
+      {drawerOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <nav aria-label="Main" className="flex w-64 max-w-[80vw] flex-col gap-1 border-r border-slate-800 bg-slate-950 p-3">
+            <button type="button" aria-label="Close menu" autoFocus className={`${iconButtonClass} self-end`} onClick={closeDrawer}>
+              <X className="size-5" />
+            </button>
+            <NavLinks onNavigate={closeDrawer} />
+          </nav>
+          <div aria-hidden className="flex-1 bg-black/60" onClick={closeDrawer} />
+        </div>
+      )}
+      <nav aria-label="Main" className="hidden w-56 shrink-0 flex-col gap-1 border-r border-slate-800 p-3 md:flex">
+        <NavLinks />
       </nav>
-      <main className="flex-1 p-6">
+      <main className="min-w-0 flex-1 p-4 md:p-6">
         <Outlet />
       </main>
     </div>

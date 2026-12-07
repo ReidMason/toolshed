@@ -7,6 +7,7 @@
     "build": "tsc --noEmit && vite build && touch dist/.gitkeep",
     "lint": "eslint . && knip",
     "test": "vitest run",
+    "test:e2e": "pnpm build && playwright test",
     "generate": "openapi-ts"
   },
   "packageManager": "pnpm@12.9.0",
@@ -20,6 +21,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@hey-api/openapi-ts": "^0.99.0",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
