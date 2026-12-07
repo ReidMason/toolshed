@@ -20,7 +20,7 @@ function DuplicateList({ paths }: { paths: string[] }) {
       <p>Duplicate paths, nothing will be saved:</p>
       <ul className="list-disc pl-5">
         {paths.map((path) => (
-          <li key={path}>{path}</li>
+          <li key={path} className="break-all">{path}</li>
         ))}
       </ul>
     </div>
@@ -112,7 +112,7 @@ function Uploader({ onSaved }: { onSaved: () => void }) {
           setDragging(false);
           void addDropped(event.dataTransfer.items);
         }}
-        className={`flex items-center gap-4 rounded-lg border-2 border-dashed transition-colors ${
+        className={`flex flex-wrap items-center gap-4 rounded-lg border-2 border-dashed transition-colors ${
           pending.length === 0 ? "flex-col justify-center px-6 py-10 text-center" : "flex-row px-4 py-3"
         } ${dragging ? "border-sky-400 bg-sky-400/10" : "border-slate-700"}`}
       >
@@ -120,18 +120,18 @@ function Uploader({ onSaved }: { onSaved: () => void }) {
         <p className={pending.length === 0 ? "text-slate-300" : "flex-1 text-sm text-slate-400"}>
           {pending.length === 0 ? "Drop files or a directory here" : "Drop more to add them"}
         </p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-center gap-2">
           <button
             type="button"
             onClick={() => input.current?.click()}
-            className="rounded-md border border-slate-600 px-3 py-1 text-sm hover:bg-slate-800"
+            className="min-h-11 rounded-md border border-slate-600 px-3 text-sm hover:bg-slate-800"
           >
             Choose files
           </button>
           <button
             type="button"
             onClick={() => dirInput.current?.click()}
-            className="rounded-md border border-slate-600 px-3 py-1 text-sm hover:bg-slate-800"
+            className="min-h-11 rounded-md border border-slate-600 px-3 text-sm hover:bg-slate-800"
           >
             Choose directory
           </button>
@@ -145,20 +145,20 @@ function Uploader({ onSaved }: { onSaved: () => void }) {
             {groupPending(pending).map((group) => (
               <li
                 key={`${group.kind}-${group.name}`}
-                className="group flex items-center gap-3 rounded-md px-3 py-1.5 text-sm hover:bg-slate-800/60"
+                className="group flex items-center gap-2 rounded-md pl-3 text-sm hover:bg-slate-800/60"
               >
                 {group.kind === "directory" ? (
                   <FolderIcon className="h-4 w-4 shrink-0 text-sky-400" />
                 ) : (
                   <FileIcon className="h-4 w-4 shrink-0 text-slate-500" />
                 )}
-                <span className="flex-1 truncate">{group.name}</span>
+                <span title={group.name} className="min-w-0 flex-1 truncate">{group.name}</span>
                 {group.kind === "directory" && (
                   <span className="rounded-full bg-slate-800 px-2 py-0.5 text-xs text-slate-300">
                     {group.indices.length} {group.indices.length === 1 ? "file" : "files"}
                   </span>
                 )}
-                <span className="w-20 text-right tabular-nums text-slate-400">{formatSize(group.size)}</span>
+                <span className="w-16 shrink-0 text-right tabular-nums text-slate-400">{formatSize(group.size)}</span>
                 <button
                   type="button"
                   aria-label={`Remove ${group.name}`}
@@ -166,7 +166,7 @@ function Uploader({ onSaved }: { onSaved: () => void }) {
                     const removed = new Set(group.indices);
                     setPending((current) => current.filter((_, i) => !removed.has(i)));
                   }}
-                  className="rounded p-1 text-slate-500 hover:bg-slate-700 hover:text-red-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded text-slate-500 hover:bg-slate-700 hover:text-red-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
                 >
                   <CloseIcon className="h-4 w-4" />
                 </button>
@@ -175,13 +175,13 @@ function Uploader({ onSaved }: { onSaved: () => void }) {
           </ul>
           {duplicates.length > 0 && <DuplicateList paths={duplicates} />}
           <div className="flex flex-wrap items-end gap-3 border-t border-slate-800 pt-4">
-            <label className="flex flex-1 flex-col gap-1 text-sm">
+            <label className="flex min-w-0 basis-full flex-col gap-1 md:basis-48 md:flex-1 text-sm">
               <span className="text-slate-400">Bundle name</span>
               <input
                 value={name}
                 placeholder={suggestedName}
                 onChange={(event) => setName(event.target.value)}
-                className="min-w-48 rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 text-slate-100 placeholder:italic placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                className="min-h-11 w-full min-w-0 rounded-md border border-slate-700 bg-slate-950 px-3 text-slate-100 placeholder:italic placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
               />
             </label>
             <p className="pb-2 text-sm tabular-nums text-slate-400">
@@ -191,7 +191,7 @@ function Uploader({ onSaved }: { onSaved: () => void }) {
               <button
                 type="button"
                 onClick={() => upload.current?.cancel()}
-                className="rounded-md border border-slate-600 px-4 py-1.5 hover:bg-slate-800"
+                className="min-h-11 rounded-md border border-slate-600 px-4 hover:bg-slate-800"
               >
                 Cancel
               </button>
@@ -200,7 +200,7 @@ function Uploader({ onSaved }: { onSaved: () => void }) {
               type="button"
               disabled={save.isPending || duplicates.length > 0}
               onClick={() => save.mutate()}
-              className="rounded-md bg-sky-600 px-5 py-1.5 font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+              className="min-h-11 rounded-md bg-sky-600 px-5 font-medium text-white hover:bg-sky-500 disabled:opacity-50"
             >
               {save.isPending ? "Saving" : "Save Bundle"}
             </button>
@@ -269,9 +269,9 @@ export function NewBundleDialog({ onClose }: { onClose: () => void }) {
       onClick={(event) => {
         if (event.target === event.currentTarget) dialog.current?.close();
       }}
-      className="m-auto max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-0 text-slate-100 backdrop:bg-slate-950/70 backdrop:backdrop-blur-sm"
+      className="m-auto max-h-[90vh] w-[calc(100%-1rem)] max-w-2xl overflow-y-auto rounded-xl border border-slate-700 bg-slate-900 p-0 text-slate-100 backdrop:bg-slate-950/70 backdrop:backdrop-blur-sm"
     >
-      <header className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
+      <header className="flex items-center justify-between border-b border-slate-800 py-1 pl-5 pr-2">
         <h2 id="new-bundle" className="text-lg font-semibold">
           New Bundle
         </h2>
@@ -279,7 +279,7 @@ export function NewBundleDialog({ onClose }: { onClose: () => void }) {
           type="button"
           aria-label="Close"
           onClick={() => dialog.current?.close()}
-          className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded text-slate-400 hover:bg-slate-800 hover:text-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
         >
           <CloseIcon className="h-5 w-5" />
         </button>

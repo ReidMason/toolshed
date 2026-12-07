@@ -11,3 +11,7 @@ Default vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 ### Domain docs
 
 Single-context. See `docs/agents/domain.md`.
+
+### Responsive
+
+Mobile-first, 360px floor, browser check in CI. See `docs/agents/responsive.md`.

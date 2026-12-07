@@ -1,0 +1,254 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+import { routes } from "./routes";
+import { createBundle, createSnippet, seedWorstCaseData } from "./seed";
+import { skipList } from "./skip-list";
+
+const widths = [360, 390];
+const height = 800;
+
+const interactive = [
+  "a[href]",
+  "button",
+  "input:not([type=hidden])",
+  "select",
+  "textarea",
+  "summary",
+  "[role=button]",
+  "[role=link]",
+  "[role=menuitem]",
+  "[onclick]",
+  "[tabindex]:not([tabindex='-1'])",
+].join(", ");
+
+const nav = (page: Page) => page.getByRole("navigation", { name: "Main" });
+
+async function undersizedControls(scope: Locator) {
+  return scope.evaluate((root, selector) => {
+    const isIconOnly = (el: HTMLElement) => !["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName) && (el.textContent ?? "").trim() === "";
+    return [...root.querySelectorAll<HTMLElement>(selector)]
+      .filter((el) => {
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0 || getComputedStyle(el).visibility === "hidden") return false;
+        return rect.height < 44 || (isIconOnly(el) && rect.width < 44);
+      })
+      .map((el) => {
+        const rect = el.getBoundingClientRect();
+        return `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 30)}" ${Math.round(rect.width)}x${Math.round(rect.height)}px`;
+      });
+  }, interactive);
+}
+
+async function expectInsideViewport(page: Page, target: Locator) {
+  const box = await target.boundingBox();
+  const viewport = page.viewportSize()!;
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+}
+
+async function expectFits(page: Page, within?: Locator) {
+  await page.waitForLoadState("networkidle");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow, "page horizontal overflow in px").toBeLessThanOrEqual(0);
+  if (within) {
+    const inner = await within.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(inner, "container horizontal overflow in px").toBeLessThanOrEqual(0);
+    await expectInsideViewport(page, within);
+  }
+  expect(await undersizedControls(within ?? page.locator("body"))).toEqual([]);
+}
+
+let bundleId = "";
+let snippetId = "";
+
+test.beforeAll(async ({ request }) => {
+  ({ bundleId, snippetId } = await seedWorstCaseData(request));
+});
+
+const checkedPages = [
+  ...routes.map((route) => ({ route, url: () => route })),
+  { route: "/snippets/new", url: () => "/snippets/new" },
+  { route: "/snippets/:id", url: () => `/snippets/${snippetId}` },
+];
+
+for (const width of widths) {
+  for (const { route, url } of checkedPages) {
+    test(`${route} fits ${width}px with 44px controls`, async ({ page }) => {
+      test.skip(route in skipList, skipList[route]);
+      await page.setViewportSize({ width, height });
+      await page.goto(url());
+      await expectFits(page);
+    });
+  }
+}
+
+for (const width of widths) {
+  test.describe(`at ${width}px`, () => {
+    test.use({ viewport: { width, height } });
+
+    test("bundle page fits", async ({ page }) => {
+      await page.goto(`/files/${bundleId}`);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expectFits(page);
+    });
+
+    test("files list menu opens inside the viewport", async ({ page }) => {
+      await page.goto("/files");
+      await page.getByRole("button", { name: /^Actions for/ }).first().click();
+      await expectInsideViewport(page, page.getByRole("menu"));
+      await expectFits(page);
+    });
+
+    test("snippets list menu opens inside the viewport with reachable rename and delete", async ({ page }) => {
+      await page.goto("/snippets");
+      await page.getByRole("button", { name: /^Actions for/ }).first().click();
+      const menu = page.getByRole("menu");
+      await expectInsideViewport(page, menu);
+      await expect(menu.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+      await expect(menu.getByRole("menuitem", { name: "Delete" })).toBeVisible();
+      await expectFits(page, menu);
+    });
+
+    test("snippet can be renamed and deleted from the list menu", async ({ page, request }) => {
+      const name = `list-menu-${width}`;
+      await createSnippet(request, name);
+      await page.goto("/snippets");
+      page.once("dialog", (d) => d.accept(`${name}-renamed`));
+      await page.getByRole("button", { name: `Actions for ${name}` }).click();
+      await page.getByRole("menuitem", { name: "Rename" }).click();
+      const renamed = page.getByRole("button", { name: `Actions for ${name}-renamed` });
+      await expect(renamed).toBeVisible();
+      page.once("dialog", (d) => d.accept());
+      await renamed.click();
+      await page.getByRole("menuitem", { name: "Delete" }).click();
+      await expect(renamed).toBeHidden();
+    });
+
+    test("bundle can be deleted from the files list menu", async ({ page, request }) => {
+      const name = `bundle-menu-${width}`;
+      await createBundle(request, name);
+      await page.goto("/files");
+      page.once("dialog", (d) => d.accept());
+      await page.getByRole("button", { name: `Actions for ${name}` }).click();
+      await page.getByRole("menuitem", { name: "Delete" }).click();
+      await expect(page.getByRole("button", { name: `Actions for ${name}` })).toBeHidden();
+    });
+
+    test("bundle can be renamed and deleted from its page", async ({ page, request }) => {
+      const id = await createBundle(request, `bundle-page-${width}`);
+      await page.goto(`/files/${id}`);
+      await page.getByRole("button", { name: "Rename" }).click();
+      await page.getByRole("textbox").fill(`bundle-page-${width}-renamed`);
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(`bundle-page-${width}-renamed`);
+      page.once("dialog", (d) => d.accept());
+      await page.getByRole("button", { name: "Delete" }).click();
+      await expect(page).toHaveURL(/\/files$/);
+    });
+
+    test("snippet can be renamed and deleted from its page", async ({ page, request }) => {
+      const id = await createSnippet(request, `snippet-page-${width}`);
+      await page.goto(`/snippets/${id}`);
+      await page.getByRole("button", { name: "Rename" }).click();
+      await page.getByLabel("Snippet name").fill(`snippet-page-${width}-renamed`);
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(`snippet-page-${width}-renamed`);
+      page.once("dialog", (d) => d.accept());
+      await page.getByRole("button", { name: "Delete" }).click();
+      await expect(page).toHaveURL(/\/snippets$/);
+    });
+
+    test("new bundle dialog fits", async ({ page }) => {
+      await page.goto("/files");
+      await page.getByRole("button", { name: "New Bundle" }).click();
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await expectFits(page);
+    });
+
+    test("new bundle dialog with long paths pending fits", async ({ page }) => {
+      await page.goto("/files");
+      await page.getByRole("button", { name: "New Bundle" }).click();
+      const dialog = page.getByRole("dialog", { name: "New Bundle" });
+      await expect(dialog).toBeVisible();
+
+      const longName = `${"a-very-long-file-name-".repeat(9)}.txt`;
+      await dialog.locator("input[type=file]:not([webkitdirectory])").setInputFiles([
+        { name: longName, mimeType: "text/plain", buffer: Buffer.from("one") },
+        { name: `second-${longName}`, mimeType: "text/plain", buffer: Buffer.from("two") },
+      ]);
+      await expect(dialog.getByLabel("Bundle name")).toBeVisible();
+      await expectFits(page, dialog);
+    });
+
+    test("uploading from the dialog saves a bundle", async ({ page }) => {
+      const name = `uploaded-${width}`;
+      await page.goto("/files");
+      await page.getByRole("button", { name: "New Bundle" }).click();
+      const dialog = page.getByRole("dialog", { name: "New Bundle" });
+      await dialog.locator("input[type=file]:not([webkitdirectory])").setInputFiles({
+        name: "upload.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("payload"),
+      });
+      await dialog.getByLabel("Bundle name").fill(name);
+      await dialog.getByRole("button", { name: "Save Bundle" }).click();
+      await expect(dialog).toBeHidden();
+      await expect(page.getByRole("button", { name: `Actions for ${name}` })).toBeVisible();
+    });
+  });
+}
+
+test.describe("below md", () => {
+  test.use({ viewport: { width: 390, height } });
+
+  test("hamburger opens the drawer and choosing a link closes it and navigates", async ({ page }) => {
+    await page.goto("/");
+    await expect(nav(page).getByRole("link", { name: "Percentage Calculator" })).toBeHidden();
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await nav(page).getByRole("link", { name: "Percentage Calculator" }).click();
+    await expect(page).toHaveURL(/\/percentage-calculator$/);
+    await expect(nav(page).getByRole("link", { name: "Percentage Calculator" })).toBeHidden();
+  });
+
+  test("drawer is a named modal dialog with an inert background", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Open menu" }).click();
+    const drawer = page.getByRole("dialog", { name: "Main menu" });
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toHaveAttribute("aria-modal", "true");
+    await expect(page.locator("main")).toHaveAttribute("inert", "");
+    await expect(page.locator("header")).toHaveAttribute("inert", "");
+  });
+
+  test("close button dismisses the drawer without navigating and returns focus to the hamburger", async ({ page }) => {
+    await page.goto("/");
+    const hamburger = page.getByRole("button", { name: "Open menu" });
+    await hamburger.click();
+    await expect(nav(page).getByRole("link", { name: "Snippets" })).toBeVisible();
+    await page.getByRole("button", { name: "Close menu" }).click();
+    await expect(nav(page).getByRole("link", { name: "Snippets" })).toBeHidden();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(hamburger).toBeFocused();
+  });
+
+  test("escape dismisses the drawer and returns focus to the hamburger", async ({ page }) => {
+    await page.goto("/");
+    const hamburger = page.getByRole("button", { name: "Open menu" });
+    await hamburger.click();
+    await page.keyboard.press("Escape");
+    await expect(nav(page).getByRole("link", { name: "Snippets" })).toBeHidden();
+    await expect(hamburger).toBeFocused();
+  });
+});
+
+test.describe("at md and above", () => {
+  test.use({ viewport: { width: 768, height } });
+
+  test("sidebar is visible and there is no hamburger", async ({ page }) => {
+    await page.goto("/");
+    await expect(nav(page).getByRole("link", { name: "Snippets" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open menu" })).toBeHidden();
+  });
+});
