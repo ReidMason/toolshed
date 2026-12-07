@@ -6,3 +6,4 @@ web/node_modules/
 .env
 web/test-results/
 web/playwright-report/
+*.tsbuildinfo
