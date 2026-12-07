@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/ReidMason/toolshed/internal/httpx"
+	"github.com/ReidMason/toolshed/internal/lib/randname"
 )
 
 // Tool is the Files backend tool.
@@ -311,7 +312,7 @@ func (t Tool) createBundle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if bundle.Name == "" {
-		bundle.Name = randomName(rand.IntN)
+		bundle.Name = randname.Name(rand.IntN)
 	}
 	bundle.CreatedAt = t.now()
 	if err := t.repo.Create(r.Context(), bundle); err != nil {
