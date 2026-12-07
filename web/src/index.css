@@ -1,2 +1,9 @@
 @import "tailwindcss";
 @import "./base.css";
+
+@layer base {
+  html {
+    background-color: #020617;
+    color-scheme: dark;
+  }
+}
