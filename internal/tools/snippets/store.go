@@ -12,6 +12,8 @@ var ErrSnippetNotFound = errors.New("snippet not found")
 // Repository holds Snippets.
 type Repository interface {
 	Create(ctx context.Context, s Snippet) error
+	// List returns every Snippet, newest first.
+	List(ctx context.Context) ([]Snippet, error)
 	// Get returns ErrSnippetNotFound when the id is unknown.
 	Get(ctx context.Context, id string) (Snippet, error)
 }

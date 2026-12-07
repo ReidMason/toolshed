@@ -153,6 +153,18 @@ paths:
         "404":
           description: No such Bundle or File
   /api/snippets/snippets:
+    get:
+      operationId: listSnippets
+      summary: List Snippets, newest first, without their content
+      responses:
+        "200":
+          description: All saved Snippets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SnippetSummary"
     post:
       operationId: createSnippet
       summary: Save a Snippet
@@ -236,6 +248,20 @@ components:
           type: string
         content:
           type: string
+        createdAt:
+          type: string
+          format: date-time
+    SnippetSummary:
+      type: object
+      required: [id, name, preview, createdAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        preview:
+          type: string
+          description: The first non-blank line of the content, truncated
         createdAt:
           type: string
           format: date-time

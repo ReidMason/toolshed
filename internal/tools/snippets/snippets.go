@@ -36,6 +36,7 @@ func (Tool) ID() string { return "snippets" }
 // Register adds the tool's routes to its own mux.
 func (t Tool) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /snippets", t.createSnippet)
+	mux.HandleFunc("GET /snippets", t.listSnippets)
 	mux.HandleFunc("GET /snippets/{id}", t.getSnippet)
 	mux.HandleFunc("GET /snippets/{id}/raw", t.rawSnippet)
 }
@@ -49,6 +50,42 @@ type snippetView struct {
 
 func viewOf(s Snippet) snippetView {
 	return snippetView{ID: s.ID, Name: s.Name, Content: s.Content, CreatedAt: s.CreatedAt}
+}
+
+type snippetSummary struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Preview   string    `json:"preview"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+const previewRunes = 100
+
+func previewOf(content string) string {
+	for _, line := range strings.Split(content, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if r := []rune(line); len(r) > previewRunes {
+			return string(r[:previewRunes]) + "…"
+		}
+		return line
+	}
+	return ""
+}
+
+func (t Tool) listSnippets(w http.ResponseWriter, r *http.Request) {
+	all, err := t.repo.List(r.Context())
+	if err != nil {
+		serverError(w, r, "list snippets", err)
+		return
+	}
+	out := make([]snippetSummary, 0, len(all))
+	for _, s := range all {
+		out = append(out, snippetSummary{ID: s.ID, Name: s.Name, Preview: previewOf(s.Content), CreatedAt: s.CreatedAt})
+	}
+	httpx.WriteJSON(w, out)
 }
 
 func (t Tool) createSnippet(w http.ResponseWriter, r *http.Request) {

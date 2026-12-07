@@ -117,3 +117,21 @@ func (r *Repository) Get(ctx context.Context, id string) (snippets.Snippet, erro
 	}
 	return s, err
 }
+
+// List returns every Snippet, newest first.
+func (r *Repository) List(ctx context.Context) ([]snippets.Snippet, error) {
+	rows, err := r.pool.Query(ctx, "SELECT id, name, content, created_at FROM snippets_snippets ORDER BY created_at DESC, id DESC")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []snippets.Snippet{}
+	for rows.Next() {
+		var s snippets.Snippet
+		if err := rows.Scan(&s.ID, &s.Name, &s.Content, &s.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}

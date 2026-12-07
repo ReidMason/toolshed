@@ -2,6 +2,7 @@ package snippets
 
 import (
 	"context"
+	"sort"
 	"sync"
 )
 
@@ -29,4 +30,15 @@ func (r *MemoryRepository) Get(_ context.Context, id string) (Snippet, error) {
 		}
 	}
 	return Snippet{}, ErrSnippetNotFound
+}
+
+func (r *MemoryRepository) List(_ context.Context) ([]Snippet, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]Snippet, 0, len(r.snippets))
+	for i := len(r.snippets) - 1; i >= 0; i-- {
+		out = append(out, r.snippets[i])
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
+	return out, nil
 }

@@ -63,3 +63,22 @@ func TestGetUnknownSnippetIsNotFound(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestListReturnsSnippetsNewestFirst(t *testing.T) {
+	repo := openRepo(t)
+	ctx := context.Background()
+	base := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	for i, id := range []string{"old", "mid", "new"} {
+		s := snippets.Snippet{ID: id, Name: id, Content: "c", CreatedAt: base.Add(time.Duration(i) * time.Minute)}
+		if err := repo.Create(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := repo.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 || got[0].ID != "new" || got[1].ID != "mid" || got[2].ID != "old" {
+		t.Fatalf("list = %+v", got)
+	}
+}

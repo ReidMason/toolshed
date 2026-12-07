@@ -106,3 +106,62 @@ func TestBlankNameGetsRandomName(t *testing.T) {
 		t.Fatal("name is empty")
 	}
 }
+
+type snippetSummaryJSON struct {
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Preview   string  `json:"preview"`
+	CreatedAt string  `json:"createdAt"`
+	Content   *string `json:"content"`
+}
+
+func listSnippets(t *testing.T, srv *httptest.Server) (string, []snippetSummaryJSON) {
+	t.Helper()
+	resp, body := get(t, srv, "/api/snippets/snippets")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	var list []snippetSummaryJSON
+	if err := json.Unmarshal([]byte(body), &list); err != nil {
+		t.Fatal(err)
+	}
+	return body, list
+}
+
+func TestSnippetsAreListedNewestFirst(t *testing.T) {
+	srv := newSnippetsServer(t)
+	for _, name := range []string{"first", "second", "third"} {
+		saveSnippet(t, srv, name, "text")
+	}
+	_, list := listSnippets(t, srv)
+	if len(list) != 3 || list[0].Name != "third" || list[1].Name != "second" || list[2].Name != "first" {
+		t.Fatalf("list = %+v", list)
+	}
+	if list[0].ID == "" || list[0].CreatedAt == "" {
+		t.Fatalf("missing id or createdAt: %+v", list[0])
+	}
+}
+
+func TestListIsEmptyArrayWithNoSnippets(t *testing.T) {
+	srv := newSnippetsServer(t)
+	body, _ := listSnippets(t, srv)
+	if strings.TrimSpace(body) != "[]" {
+		t.Fatalf("body = %q", body)
+	}
+}
+
+func TestListShowsOneLinePreviewWithoutFullContent(t *testing.T) {
+	srv := newSnippetsServer(t)
+	saveSnippet(t, srv, "multi", "\n\n  first line\nsecond line\n")
+	saveSnippet(t, srv, "long", strings.Repeat("x", 500))
+	body, list := listSnippets(t, srv)
+	if list[1].Preview != "first line" {
+		t.Fatalf("multi-line preview = %q", list[1].Preview)
+	}
+	if n := len([]rune(list[0].Preview)); n == 0 || n > 120 || strings.Contains(list[0].Preview, "\n") {
+		t.Fatalf("long preview = %q", list[0].Preview)
+	}
+	if strings.Contains(body, strings.Repeat("x", 500)) || strings.Contains(body, `"content"`) {
+		t.Fatalf("list leaks content: %s", body)
+	}
+}
