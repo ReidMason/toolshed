@@ -1,7 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { Home, Menu, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { getHealth } from "@/api/sdk.gen";
 import { tools } from "@/lib/tools";
 
 const linkClass = "flex min-h-11 items-center gap-2 rounded px-3 py-2 text-slate-300 hover:bg-slate-800 md:min-h-0";
@@ -23,6 +25,19 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
       ))}
     </>
   );
+}
+
+function Version() {
+  const { data } = useQuery({
+    queryKey: ["health"],
+    queryFn: async () => {
+      const { data } = await getHealth({ throwOnError: true });
+      return data;
+    },
+    staleTime: Infinity,
+  });
+  if (!data) return null;
+  return <p className="mt-auto px-3 py-1 text-xs text-slate-500">{data.version}</p>;
 }
 
 function useCurrentTitle() {
@@ -70,12 +85,14 @@ export function AppShell() {
               <X className="size-5" />
             </button>
             <NavLinks onNavigate={closeDrawer} />
+            <Version />
           </nav>
           <div aria-hidden className="flex-1 bg-black/60" onClick={closeDrawer} />
         </div>
       )}
       <nav aria-label="Main" inert={drawerOpen} className="hidden w-56 shrink-0 flex-col gap-1 border-r border-slate-800 p-3 md:flex">
         <NavLinks />
+        <Version />
       </nav>
       <main inert={drawerOpen} className="min-w-0 flex-1 p-4 md:p-6">
         <Outlet />
