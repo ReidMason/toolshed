@@ -23,6 +23,8 @@ type MediaDirectory interface {
 	PartSize(ctx context.Context, path string) (int64, error)
 	// Commit finishes the unfinished file at path and returns its size and hex SHA-256 as stored.
 	Commit(ctx context.Context, path string) (size int64, sha256Hex string, err error)
+	// RemoveAll deletes every stored path under dir; a missing dir is not an error.
+	RemoveAll(ctx context.Context, dir string) error
 	// FreeSpace returns the bytes available for new Media.
 	FreeSpace(ctx context.Context) (int64, error)
 }
@@ -40,6 +42,10 @@ type Repository interface {
 	RecordIgnored(ctx context.Context, id string, f IgnoredFile) error
 	// Complete marks the Import complete; it returns ErrImportNotFound when the id is unknown.
 	Complete(ctx context.Context, id string) error
+	// Rename sets the Import's name; it returns ErrImportNotFound when the id is unknown.
+	Rename(ctx context.Context, id, name string) error
+	// Delete removes the Import and its records; it returns ErrImportNotFound when the id is unknown.
+	Delete(ctx context.Context, id string) error
 }
 
 // Status is the lifecycle state of an Import.
@@ -53,6 +59,7 @@ const (
 // Import is one pass of pulling Media off a card into Directory.
 type Import struct {
 	ID        string
+	Name      string
 	Directory string
 	Status    Status
 	CreatedAt time.Time

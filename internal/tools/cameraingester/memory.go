@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"slices"
+	"strings"
 	"sync"
 )
 
@@ -53,6 +54,22 @@ func (d *MemoryDirectory) Commit(_ context.Context, path string) (int64, string,
 	d.files[path] = data
 	sum := sha256.Sum256(data)
 	return int64(len(data)), hex.EncodeToString(sum[:]), nil
+}
+
+func (d *MemoryDirectory) RemoveAll(_ context.Context, dir string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for p := range d.files {
+		if strings.HasPrefix(p, dir+"/") {
+			delete(d.files, p)
+		}
+	}
+	for p := range d.parts {
+		if strings.HasPrefix(p, dir+"/") {
+			delete(d.parts, p)
+		}
+	}
+	return nil
 }
 
 // SetFreeSpace sets the bytes FreeSpace reports; it is unlimited by default.
@@ -147,6 +164,21 @@ func (r *MemoryRepository) RecordIgnored(_ context.Context, id string, f Ignored
 
 func (r *MemoryRepository) Complete(_ context.Context, id string) error {
 	return r.update(id, func(imp *Import) { imp.Status = StatusComplete })
+}
+
+func (r *MemoryRepository) Rename(_ context.Context, id, name string) error {
+	return r.update(id, func(imp *Import) { imp.Name = name })
+}
+
+func (r *MemoryRepository) Delete(_ context.Context, id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	i := slices.IndexFunc(r.imports, func(imp Import) bool { return imp.ID == id })
+	if i < 0 {
+		return ErrImportNotFound
+	}
+	r.imports = slices.Delete(r.imports, i, i+1)
+	return nil
 }
 
 func (r *MemoryRepository) update(id string, fn func(*Import)) error {

@@ -33,6 +33,10 @@ func NewFilesystemDirectory(dir string) (FilesystemDirectory, error) {
 	return FilesystemDirectory{path: dir, root: root}, nil
 }
 
+func (d FilesystemDirectory) RemoveAll(_ context.Context, dir string) error {
+	return d.root.RemoveAll(dir)
+}
+
 const partSuffix = ".part"
 
 func (d FilesystemDirectory) WritePart(_ context.Context, p string, offset int64, r io.Reader) (int64, error) {
