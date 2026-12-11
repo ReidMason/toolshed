@@ -274,10 +274,6 @@ func (t Tool) deleteImport(w http.ResponseWriter, r *http.Request) {
 		writeRepoError(w, r, "get import", err)
 		return
 	}
-	if imp.Status != StatusComplete {
-		http.Error(w, "import is still active", http.StatusConflict)
-		return
-	}
 	if err := t.dir.RemoveAll(r.Context(), imp.Directory); err != nil {
 		serverError(w, r, "remove media", err, "directory", imp.Directory)
 		return

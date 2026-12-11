@@ -7,7 +7,6 @@ import { textLinkClass } from "@/lib/classes";
 import { importsKey } from "@/tools/camera-ingester/lib/queryKeys";
 
 function failureMessage(status: number | undefined): string {
-  if (status === 409) return "This Import is still active and cannot be deleted.";
   if (status === 404) return "This Import no longer exists.";
   if (status === 400) return "Enter a name for the Import.";
   return "Something went wrong.";
@@ -68,7 +67,7 @@ function RenameImport({ id, name }: { id: string; name: string }) {
 
 export function ManageImport({ imp }: { imp: Import }) {
   const queryClient = useQueryClient();
-  const active = imp.status !== "complete";
+  const abandoning = imp.status !== "complete";
 
   const remove = useMutation({
     mutationFn: async () => {
@@ -82,7 +81,10 @@ export function ManageImport({ imp }: { imp: Import }) {
   });
 
   const confirmDelete = () => {
-    if (window.confirm(`Delete "${imp.name}" and its stored Media? This cannot be undone.`)) remove.mutate();
+    const prompt = abandoning
+      ? `Abandon "${imp.name}" and delete the Media received so far? The card is untouched. This cannot be undone.`
+      : `Delete "${imp.name}" and its stored Media? This cannot be undone.`;
+    if (window.confirm(prompt)) remove.mutate();
   };
 
   return (
@@ -91,12 +93,10 @@ export function ManageImport({ imp }: { imp: Import }) {
         <RenameImport key={imp.name} id={imp.id} name={imp.name} />
         <button
           type="button"
-          disabled={active}
-          title={active ? "An active Import cannot be deleted" : undefined}
           onClick={confirmDelete}
-          className="min-h-11 px-3 text-red-400 hover:underline disabled:opacity-50 disabled:hover:no-underline"
+          className="min-h-11 px-3 text-red-400 hover:underline"
         >
-          Delete
+          {abandoning ? "Abandon" : "Delete"}
         </button>
       </div>
       {remove.error && <p className="text-sm text-red-400">{remove.error.message}</p>}

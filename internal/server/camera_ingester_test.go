@@ -431,18 +431,20 @@ func TestDeletingACompleteImportRemovesItsRecordAndStoredMedia(t *testing.T) {
 	}
 }
 
-func TestDeletingAnActiveImportIsRefused(t *testing.T) {
+func TestAbandoningAnIncompleteImportDeletesItAndUnblocksNewImports(t *testing.T) {
 	srv, dir := newIngesterServer(t)
 	imp := startImport(t, srv)
 	uploadMedia(t, srv, imp.ID, "DCIM/A.ARW", "1")
+	uploadChunk(t, srv, imp.ID, "DCIM/B.ARW", 0, "half", "", true)
 
-	if resp, _ := sendIngester(t, srv, http.MethodDelete, "/api/camera-ingester/imports/"+imp.ID, ""); resp.StatusCode != http.StatusConflict {
+	if resp, _ := sendIngester(t, srv, http.MethodDelete, "/api/camera-ingester/imports/"+imp.ID, ""); resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
-	if len(dir.Paths()) != 1 {
-		t.Fatalf("stored %v", dir.Paths())
+	if paths := dir.Paths(); len(paths) != 0 {
+		t.Fatalf("stored %v", paths)
 	}
-	if got := getImport(t, srv, imp.ID); got.ID != imp.ID {
-		t.Fatalf("import gone: %+v", got)
+	if resp, _ := get(t, srv, "/api/camera-ingester/imports/"+imp.ID); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("detail status = %d", resp.StatusCode)
 	}
+	startImport(t, srv)
 }
