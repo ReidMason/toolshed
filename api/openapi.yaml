@@ -107,7 +107,7 @@ paths:
   /api/camera-ingester/imports/{id}/media:
     put:
       operationId: uploadMedia
-      summary: Upload one card file; unsupported, thumbnail and proxy files are ignored, not stored
+      summary: Upload one card file, whole or as sequential chunks; unsupported, thumbnail and proxy files are ignored, not stored
       parameters:
         - $ref: "#/components/parameters/ImportId"
         - name: path
@@ -123,10 +123,20 @@ paths:
           schema:
             type: integer
             format: int64
+        - name: offset
+          in: query
+          description: Where this chunk starts; 0 (the default) starts the file over, otherwise it must equal the bytes already received
+          schema:
+            type: integer
+            format: int64
+        - name: more
+          in: query
+          description: Set to 1 when more chunks follow; the file is finished and verified by the chunk without it
+          schema:
+            type: string
         - name: X-Content-SHA256
           in: header
-          required: true
-          description: Hex SHA-256 the browser computed for the file; a mismatch with the server's hash marks the Media failed
+          description: Hex SHA-256 the browser computed for the whole file, required on the final chunk; a mismatch with the server's hash marks the Media failed
           schema:
             type: string
       requestBody:
@@ -144,7 +154,53 @@ paths:
               schema:
                 $ref: "#/components/schemas/UploadResult"
         "400":
-          description: The path was empty, absolute or escapes the card root, or X-Content-SHA256 was missing or not a SHA-256 hex digest
+          description: The path was empty, absolute or escapes the card root, the offset was invalid, or the final chunk's X-Content-SHA256 was missing or not a SHA-256 hex digest
+        "404":
+          description: No such Import
+        "409":
+          description: The offset does not match the bytes received; read the offset and continue from there
+    get:
+      operationId: listVerifiedMedia
+      summary: List the Import's verified Media, so a resumed Import can skip them
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "200":
+          description: Verified Media with path and size
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/VerifiedMedia"
+        "404":
+          description: No such Import
+  /api/camera-ingester/imports/{id}/media/offset:
+    get:
+      operationId: getMediaOffset
+      summary: Get how many bytes of a file the server has received, to resume a chunked upload
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+        - name: path
+          in: query
+          required: true
+          description: The file's path relative to the card root
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Bytes received so far; 0 when nothing is pending
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [offset]
+                properties:
+                  offset:
+                    type: integer
+                    format: int64
+        "400":
+          description: The path was empty, absolute or escapes the card root
         "404":
           description: No such Import
   /api/camera-ingester/imports/{id}/media/check:
@@ -566,9 +622,22 @@ components:
       properties:
         outcome:
           type: string
-          enum: [verified, failed, ignored]
+          enum: [verified, failed, ignored, partial]
         reason:
           type: string
+        offset:
+          type: integer
+          format: int64
+          description: Bytes received so far, set when the outcome is partial
+    VerifiedMedia:
+      type: object
+      required: [path, size]
+      properties:
+        path:
+          type: string
+        size:
+          type: integer
+          format: int64
     Health:
       type: object
       required: [status, version]

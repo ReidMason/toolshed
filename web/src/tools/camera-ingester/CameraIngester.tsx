@@ -44,7 +44,18 @@ function UploadProgress({ upload }: { upload: Upload }) {
   );
 }
 
+function useImports() {
+  return useQuery({
+    queryKey: importsKey,
+    queryFn: async () => {
+      const { data } = await listImports({ throwOnError: true });
+      return data;
+    },
+  });
+}
+
 function CardPicker() {
+  const interrupted = useImports().data?.find((imp) => imp.status === "importing");
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -126,6 +137,13 @@ function CardPicker() {
           event.target.value = "";
         }}
       />
+      {interrupted && !run.isPending && (
+        <p role="status" className="text-amber-300">
+          An Import is incomplete
+          {interrupted.failedCount > 0 ? ` with ${interrupted.failedCount} failed files` : ""}. Choose the same card
+          folder again to resume it; verified files are skipped and failed files are retried.
+        </p>
+      )}
       {progress && <UploadProgress upload={progress} />}
       {run.error instanceof ImportRefusedError && <p className="text-red-400">{run.error.message}</p>}
       {run.data && run.data.skipped > 0 && (
@@ -133,24 +151,18 @@ function CardPicker() {
       )}
       {run.data && run.data.failed.length > 0 && (
         <p className="text-red-400">
-          {run.data.failed.length} files failed verification, so the Import is incomplete. Do not format the card.
+          {run.data.failed.length} files failed verification, so the Import is incomplete. Choose the card folder again to retry them. Do not format the card.
         </p>
       )}
       {run.isError && !(run.error instanceof ImportRefusedError) && (
-        <p className="text-red-400">Import failed. The Media already uploaded is kept in the Import.</p>
+        <p className="text-red-400">Import interrupted. Choose the card folder again to resume where it stopped.</p>
       )}
     </div>
   );
 }
 
 function ImportList() {
-  const { data, error, isPending } = useQuery({
-    queryKey: importsKey,
-    queryFn: async () => {
-      const { data } = await listImports({ throwOnError: true });
-      return data;
-    },
-  });
+  const { data, error, isPending } = useImports();
 
   return (
     <section aria-labelledby="imports" className="flex flex-col gap-3">

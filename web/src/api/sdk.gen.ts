@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { CheckMediaData, CheckMediaErrors, CheckMediaResponses, CompleteImportData, CompleteImportErrors, CompleteImportResponses, CreateBundleData, CreateBundleErrors, CreateBundleResponses, CreateSnippetData, CreateSnippetErrors, CreateSnippetResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DeleteImportData, DeleteImportErrors, DeleteImportResponses, DeleteSnippetData, DeleteSnippetErrors, DeleteSnippetResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, GetImportData, GetImportErrors, GetImportResponses, GetSnippetData, GetSnippetErrors, GetSnippetRawData, GetSnippetRawErrors, GetSnippetRawResponses, GetSnippetResponses, ListBundlesData, ListBundlesResponses, ListImportsData, ListImportsResponses, ListSnippetsData, ListSnippetsResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses, RenameImportData, RenameImportErrors, RenameImportResponses, RenameSnippetData, RenameSnippetErrors, RenameSnippetResponses, StartImportData, StartImportErrors, StartImportResponses, UploadMediaData, UploadMediaErrors, UploadMediaResponses } from './types.gen';
+import type { CheckMediaData, CheckMediaErrors, CheckMediaResponses, CompleteImportData, CompleteImportErrors, CompleteImportResponses, CreateBundleData, CreateBundleErrors, CreateBundleResponses, CreateSnippetData, CreateSnippetErrors, CreateSnippetResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DeleteImportData, DeleteImportErrors, DeleteImportResponses, DeleteSnippetData, DeleteSnippetErrors, DeleteSnippetResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, GetImportData, GetImportErrors, GetImportResponses, GetMediaOffsetData, GetMediaOffsetErrors, GetMediaOffsetResponses, GetSnippetData, GetSnippetErrors, GetSnippetRawData, GetSnippetRawErrors, GetSnippetRawResponses, GetSnippetResponses, ListBundlesData, ListBundlesResponses, ListImportsData, ListImportsResponses, ListSnippetsData, ListSnippetsResponses, ListVerifiedMediaData, ListVerifiedMediaErrors, ListVerifiedMediaResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses, RenameImportData, RenameImportErrors, RenameImportResponses, RenameSnippetData, RenameSnippetErrors, RenameSnippetResponses, StartImportData, StartImportErrors, StartImportResponses, UploadMediaData, UploadMediaErrors, UploadMediaResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -63,7 +63,12 @@ export const renameImport = <ThrowOnError extends boolean = false>(options: Opti
 });
 
 /**
- * Upload one card file; unsupported, thumbnail and proxy files are ignored, not stored
+ * List the Import's verified Media, so a resumed Import can skip them
+ */
+export const listVerifiedMedia = <ThrowOnError extends boolean = false>(options: Options<ListVerifiedMediaData, ThrowOnError>): RequestResult<ListVerifiedMediaResponses, ListVerifiedMediaErrors, ThrowOnError> => (options.client ?? client).get<ListVerifiedMediaResponses, ListVerifiedMediaErrors, ThrowOnError>({ url: '/api/camera-ingester/imports/{id}/media', ...options });
+
+/**
+ * Upload one card file, whole or as sequential chunks; unsupported, thumbnail and proxy files are ignored, not stored
  */
 export const uploadMedia = <ThrowOnError extends boolean = false>(options: Options<UploadMediaData, ThrowOnError>): RequestResult<UploadMediaResponses, UploadMediaErrors, ThrowOnError> => (options.client ?? client).put<UploadMediaResponses, UploadMediaErrors, ThrowOnError>({
     bodySerializer: null,
@@ -74,6 +79,11 @@ export const uploadMedia = <ThrowOnError extends boolean = false>(options: Optio
         ...options.headers
     }
 });
+
+/**
+ * Get how many bytes of a file the server has received, to resume a chunked upload
+ */
+export const getMediaOffset = <ThrowOnError extends boolean = false>(options: Options<GetMediaOffsetData, ThrowOnError>): RequestResult<GetMediaOffsetResponses, GetMediaOffsetErrors, ThrowOnError> => (options.client ?? client).get<GetMediaOffsetResponses, GetMediaOffsetErrors, ThrowOnError>({ url: '/api/camera-ingester/imports/{id}/media/offset', ...options });
 
 /**
  * Ask whether a card file is already stored. A name, size and modified time match answers hash-needed until the content hash is sent; a hash match records the file as skipped on the Import

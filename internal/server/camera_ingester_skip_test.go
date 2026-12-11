@@ -136,3 +136,37 @@ func TestCheckForUnknownImportIsNotFound(t *testing.T) {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
 }
+
+func TestChunkedUploadRecordsModifiedTimeAndHashSoALaterImportSkipsIt(t *testing.T) {
+	srv, _ := newIngesterServer(t)
+	first := startImport(t, srv)
+	base := srv.URL + "/api/camera-ingester/imports/" + first.ID + "/media?path=" + url.QueryEscape(rawPath) + "&modifiedAt=1000"
+	put := func(query, body, hash string) {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodPut, base+query, bytes.NewReader([]byte(body)))
+		if hash != "" {
+			req.Header.Set("X-Content-SHA256", hash)
+		}
+		resp, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("chunk status = %d", resp.StatusCode)
+		}
+	}
+	put("&offset=0&more=1", "raw-", "")
+	put("&offset=4", "bytes", sha("raw-bytes"))
+	if _, status := completeImport(t, srv, first.ID); status != http.StatusOK {
+		t.Fatalf("complete status = %d", status)
+	}
+
+	second := startImport(t, srv)
+	if got := checkMedia(t, srv, second.ID, rawPath, 9, 1000, ""); got != "hash-needed" {
+		t.Fatalf("outcome without hash = %q", got)
+	}
+	if got := checkMedia(t, srv, second.ID, rawPath, 9, 1000, sha("raw-bytes")); got != "skipped" {
+		t.Fatalf("outcome with hash = %q", got)
+	}
+}

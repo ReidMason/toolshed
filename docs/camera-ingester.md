@@ -20,6 +20,8 @@ A Tool that imports photos and videos from a Sony camera's SD card to the server
 - The browser and server each hash every file and compare. An Import is complete, and "safe to format the card" shown, only when all Media is verified.
 - Nothing is ever deleted from the card.
 - An interrupted Import stays incomplete and resumes into the same Import when the card is re-selected; verified files are skipped. Failed files can be retried.
+  - Uploads are chunked per file; a dropped connection resumes from the last received chunk.
+  - The one `importing` Import is the interrupted Import: selecting a card resumes it (a card is not matched to its Import, so use the same card), and the same action retries its failed files. To abandon it, delete the Import.
 - A Camera is a name plus learned serial(s) and layout signature. After the first upload the server attaches the EXIF serial to the chosen Camera so later Imports auto-select it.
 
 ## Import summary
