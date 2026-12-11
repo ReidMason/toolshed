@@ -109,6 +109,7 @@ function CardPicker() {
       <label className="flex min-h-11 items-center gap-2 text-sm text-slate-300">
         <input
           type="checkbox"
+          className="h-11 w-11 accent-sky-500"
           checked={importAnyway}
           disabled={run.isPending}
           onChange={(event) => setImportAnyway(event.target.checked)}
