@@ -342,8 +342,9 @@ type uploadResult struct {
 }
 
 type verifiedView struct {
-	Path string `json:"path"`
-	Size int64  `json:"size"`
+	Path       string `json:"path"`
+	Size       int64  `json:"size"`
+	ModifiedAt int64  `json:"modifiedAt"`
 }
 
 func (t Tool) listVerified(w http.ResponseWriter, r *http.Request) {
@@ -355,7 +356,7 @@ func (t Tool) listVerified(w http.ResponseWriter, r *http.Request) {
 	out := []verifiedView{}
 	for _, m := range imp.Media {
 		if m.Status == MediaVerified {
-			out = append(out, verifiedView{Path: m.Path, Size: m.Size})
+			out = append(out, verifiedView{Path: m.Path, Size: m.Size, ModifiedAt: m.ModifiedAt})
 		}
 	}
 	httpx.WriteJSON(w, out)

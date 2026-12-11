@@ -65,8 +65,9 @@ func receivedOffset(t *testing.T, srv *httptest.Server, id, path string) int64 {
 }
 
 type verifiedMedia struct {
-	Path string `json:"path"`
-	Size int64  `json:"size"`
+	Path       string `json:"path"`
+	Size       int64  `json:"size"`
+	ModifiedAt int64  `json:"modifiedAt"`
 }
 
 func verifiedList(t *testing.T, srv *httptest.Server, id string) []verifiedMedia {
@@ -219,5 +220,15 @@ func TestFailedMediaCanBeRetriedFromScratchWithoutTouchingVerifiedMedia(t *testi
 	}
 	if done, status := completeImport(t, srv, imp.ID); status != http.StatusOK || done.FailedCount != 0 {
 		t.Fatalf("status = %d import = %+v", status, done)
+	}
+}
+
+func TestVerifiedListReportsEachFilesModifiedTimeSoResumeCanTellCardsApart(t *testing.T) {
+	srv, _ := newIngesterServer(t)
+	imp := startImport(t, srv)
+	uploadModified(t, srv, imp.ID, "DCIM/A.ARW", "raw", 1234)
+
+	if v := verifiedList(t, srv, imp.ID); len(v) != 1 || v[0].ModifiedAt != 1234 {
+		t.Fatalf("verified = %+v", v)
 	}
 }

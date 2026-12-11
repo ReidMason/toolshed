@@ -83,7 +83,7 @@ export const startImport = <ThrowOnError extends boolean = false>(options?: Opti
 });
 
 /**
- * Delete a complete Import and its stored Media
+ * Delete an Import and its stored Media; deleting an incomplete Import abandons it
  */
 export const deleteImport = <ThrowOnError extends boolean = false>(options: Options<DeleteImportData, ThrowOnError>): RequestResult<DeleteImportResponses, DeleteImportErrors, ThrowOnError> => (options.client ?? client).delete<DeleteImportResponses, DeleteImportErrors, ThrowOnError>({ url: '/api/camera-ingester/imports/{id}', ...options });
 
@@ -152,9 +152,16 @@ export const checkMedia = <ThrowOnError extends boolean = false>(options: Option
 });
 
 /**
- * Mark an Import complete; only allowed when all Media is verified
+ * Mark an Import complete; only allowed when all Media is verified and covers the card
  */
-export const completeImport = <ThrowOnError extends boolean = false>(options: Options<CompleteImportData, ThrowOnError>): RequestResult<CompleteImportResponses, CompleteImportErrors, ThrowOnError> => (options.client ?? client).post<CompleteImportResponses, CompleteImportErrors, ThrowOnError>({ url: '/api/camera-ingester/imports/{id}/complete', ...options });
+export const completeImport = <ThrowOnError extends boolean = false>(options: Options<CompleteImportData, ThrowOnError>): RequestResult<CompleteImportResponses, CompleteImportErrors, ThrowOnError> => (options.client ?? client).post<CompleteImportResponses, CompleteImportErrors, ThrowOnError>({
+    url: '/api/camera-ingester/imports/{id}/complete',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * List Bundles, newest first

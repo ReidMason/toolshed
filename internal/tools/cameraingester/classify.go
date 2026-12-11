@@ -51,12 +51,6 @@ func classify(filePath, contentType string) (mediaType, ignoreReason string) {
 		if t, ok := typeByMime[mt]; ok {
 			return t, ""
 		}
-		switch {
-		case strings.HasPrefix(mt, "image/"):
-			return "image", ""
-		case strings.HasPrefix(mt, "video/"):
-			return "video", ""
-		}
 	}
 	return "", reasonUnsupported
 }

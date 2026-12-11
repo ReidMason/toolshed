@@ -449,3 +449,24 @@ func TestAbandoningAnIncompleteImportDeletesItAndUnblocksNewImports(t *testing.T
 	}
 	startImport(t, srv)
 }
+
+func TestUnknownExtensionWithAnUnlistedMimeTypeIsIgnored(t *testing.T) {
+	srv, dir := newIngesterServer(t)
+	imp := startImport(t, srv)
+
+	req, _ := http.NewRequest(http.MethodPut, srv.URL+"/api/camera-ingester/imports/"+imp.ID+"/media?path=PRIVATE/CLIP/C0001.MKV", bytes.NewReader([]byte("v")))
+	req.Header.Set("Content-Type", "video/x-matroska")
+	req.Header.Set("X-Content-SHA256", sha("v"))
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	if paths := dir.Paths(); len(paths) != 0 {
+		t.Fatalf("stored %v", paths)
+	}
+	if got := getImport(t, srv, imp.ID); got.Ignored["unsupported"] != 1 {
+		t.Fatalf("ignored = %v", got.Ignored)
+	}
+}
