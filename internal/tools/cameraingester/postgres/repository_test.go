@@ -47,7 +47,7 @@ func TestImportRoundTripsWithMediaAndIgnoredFiles(t *testing.T) {
 	if err := repo.Create(ctx, newImport("i1", at)); err != nil {
 		t.Fatal(err)
 	}
-	media := cameraingester.Media{Path: "DCIM/A.ARW", Type: "raw", Size: 5, Status: cameraingester.MediaFailed, Reason: "hash mismatch"}
+	media := cameraingester.Media{Path: "DCIM/A.ARW", Type: "raw", Size: 5, Status: cameraingester.MediaFailed, Reason: "hash mismatch", ModifiedAt: 1700000000123, Hash: "abc"}
 	if err := repo.RecordMedia(ctx, "i1", media); err != nil {
 		t.Fatal(err)
 	}
@@ -57,6 +57,10 @@ func TestImportRoundTripsWithMediaAndIgnoredFiles(t *testing.T) {
 	}
 	ignored := cameraingester.IgnoredFile{Path: "MISC/x.txt", Reason: "unsupported"}
 	if err := repo.RecordIgnored(ctx, "i1", ignored); err != nil {
+		t.Fatal(err)
+	}
+	skipped := cameraingester.SkippedFile{Path: "DCIM/B.ARW", Size: 9}
+	if err := repo.RecordSkipped(ctx, "i1", skipped); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.Complete(ctx, "i1"); err != nil {
@@ -70,7 +74,7 @@ func TestImportRoundTripsWithMediaAndIgnoredFiles(t *testing.T) {
 	if got.Directory != "unlabelled/i1" || got.Status != cameraingester.StatusComplete || !got.CreatedAt.Equal(at) {
 		t.Fatalf("import = %+v", got)
 	}
-	if len(got.Media) != 1 || got.Media[0] != media || len(got.Ignored) != 1 || got.Ignored[0] != ignored {
+	if len(got.Media) != 1 || got.Media[0] != media || len(got.Ignored) != 1 || got.Ignored[0] != ignored || len(got.Skipped) != 1 || got.Skipped[0] != skipped {
 		t.Fatalf("media = %+v, ignored = %+v", got.Media, got.Ignored)
 	}
 }

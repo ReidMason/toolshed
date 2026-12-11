@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { CompleteImportData, CompleteImportErrors, CompleteImportResponses, CreateBundleData, CreateBundleErrors, CreateBundleResponses, CreateSnippetData, CreateSnippetErrors, CreateSnippetResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DeleteSnippetData, DeleteSnippetErrors, DeleteSnippetResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, GetImportData, GetImportErrors, GetImportResponses, GetSnippetData, GetSnippetErrors, GetSnippetRawData, GetSnippetRawErrors, GetSnippetRawResponses, GetSnippetResponses, ListBundlesData, ListBundlesResponses, ListImportsData, ListImportsResponses, ListSnippetsData, ListSnippetsResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses, RenameSnippetData, RenameSnippetErrors, RenameSnippetResponses, StartImportData, StartImportErrors, StartImportResponses, UploadMediaData, UploadMediaErrors, UploadMediaResponses } from './types.gen';
+import type { CheckMediaData, CheckMediaErrors, CheckMediaResponses, CompleteImportData, CompleteImportErrors, CompleteImportResponses, CreateBundleData, CreateBundleErrors, CreateBundleResponses, CreateSnippetData, CreateSnippetErrors, CreateSnippetResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DeleteSnippetData, DeleteSnippetErrors, DeleteSnippetResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, GetImportData, GetImportErrors, GetImportResponses, GetSnippetData, GetSnippetErrors, GetSnippetRawData, GetSnippetRawErrors, GetSnippetRawResponses, GetSnippetResponses, ListBundlesData, ListBundlesResponses, ListImportsData, ListImportsResponses, ListSnippetsData, ListSnippetsResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses, RenameSnippetData, RenameSnippetErrors, RenameSnippetResponses, StartImportData, StartImportErrors, StartImportResponses, UploadMediaData, UploadMediaErrors, UploadMediaResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -54,6 +54,18 @@ export const uploadMedia = <ThrowOnError extends boolean = false>(options: Optio
     ...options,
     headers: {
         'Content-Type': 'application/octet-stream',
+        ...options.headers
+    }
+});
+
+/**
+ * Ask whether a card file is already stored. A name, size and modified time match answers hash-needed until the content hash is sent; a hash match records the file as skipped on the Import
+ */
+export const checkMedia = <ThrowOnError extends boolean = false>(options: Options<CheckMediaData, ThrowOnError>): RequestResult<CheckMediaResponses, CheckMediaErrors, ThrowOnError> => (options.client ?? client).post<CheckMediaResponses, CheckMediaErrors, ThrowOnError>({
+    url: '/api/camera-ingester/imports/{id}/media/check',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
         ...options.headers
     }
 });

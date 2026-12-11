@@ -120,6 +120,16 @@ func (r *MemoryRepository) RecordIgnored(_ context.Context, id string, f Ignored
 	})
 }
 
+func (r *MemoryRepository) RecordSkipped(_ context.Context, id string, f SkippedFile) error {
+	return r.update(id, func(imp *Import) {
+		if i := slices.IndexFunc(imp.Skipped, func(e SkippedFile) bool { return e.Path == f.Path }); i >= 0 {
+			imp.Skipped[i] = f
+			return
+		}
+		imp.Skipped = append(imp.Skipped, f)
+	})
+}
+
 func (r *MemoryRepository) Complete(_ context.Context, id string) error {
 	return r.update(id, func(imp *Import) { imp.Status = StatusComplete })
 }
@@ -147,5 +157,6 @@ func (r *MemoryRepository) find(id string) (*Import, error) {
 func clone(imp Import) Import {
 	imp.Media = slices.Clone(imp.Media)
 	imp.Ignored = slices.Clone(imp.Ignored)
+	imp.Skipped = slices.Clone(imp.Skipped)
 	return imp
 }

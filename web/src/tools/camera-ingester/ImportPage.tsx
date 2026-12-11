@@ -60,6 +60,18 @@ export function ImportPage() {
           <dt className="text-slate-400 md:w-32">Ignored</dt>
           <dd className="min-w-0 break-words tabular-nums">{countsLabel(data.ignored) || "None"}</dd>
         </div>
+        {data.skippedCount > 0 && (
+          <div className="flex flex-col gap-1 px-4 py-3 md:flex-row md:gap-4">
+            <dt className="text-slate-400 md:w-32">Already stored</dt>
+            <dd className="min-w-0 break-words text-slate-300">
+              <ul>
+                {data.skipped.map((f) => (
+                  <li key={f.path}>{f.path}</li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        )}
         {data.failedCount > 0 && (
           <div className="flex flex-col gap-1 px-4 py-3 md:flex-row md:gap-4">
             <dt className="text-slate-400 md:w-32">Failed</dt>

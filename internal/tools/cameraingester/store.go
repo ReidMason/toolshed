@@ -28,6 +28,8 @@ type Repository interface {
 	RecordMedia(ctx context.Context, id string, m Media) error
 	// RecordIgnored stores or replaces the ignored file at f.Path; it returns ErrImportNotFound when the id is unknown.
 	RecordIgnored(ctx context.Context, id string, f IgnoredFile) error
+	// RecordSkipped stores or replaces the skipped file at f.Path; it returns ErrImportNotFound when the id is unknown.
+	RecordSkipped(ctx context.Context, id string, f SkippedFile) error
 	// Complete marks the Import complete; it returns ErrImportNotFound when the id is unknown.
 	Complete(ctx context.Context, id string) error
 }
@@ -48,6 +50,7 @@ type Import struct {
 	CreatedAt time.Time
 	Media     []Media
 	Ignored   []IgnoredFile
+	Skipped   []SkippedFile
 }
 
 // MediaStatus is the verification state of a Media.
@@ -66,10 +69,20 @@ type Media struct {
 	Size   int64
 	Status MediaStatus
 	Reason string
+	// ModifiedAt is the card file's modified time in Unix milliseconds, 0 if unknown.
+	ModifiedAt int64
+	// Hash is the hex SHA-256 the server computed for the stored bytes.
+	Hash string
 }
 
 // IgnoredFile is a card file that was not stored, and why.
 type IgnoredFile struct {
 	Path   string
 	Reason string
+}
+
+// SkippedFile is a card file that was not imported because an identical file is already stored.
+type SkippedFile struct {
+	Path string
+	Size int64
 }

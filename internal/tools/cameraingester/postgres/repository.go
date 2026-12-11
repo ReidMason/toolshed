@@ -158,7 +158,7 @@ func (r *Repository) load(ctx context.Context, where string, args ...any) ([]cam
 	}
 
 	mediaRows, err := r.pool.Query(ctx,
-		"SELECT import_id, path, type, size, status, reason FROM camera_ingester_media WHERE import_id = ANY($1) ORDER BY path", ids)
+		"SELECT import_id, path, type, size, status, reason, modified_at, hash FROM camera_ingester_media WHERE import_id = ANY($1) ORDER BY path", ids)
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +167,7 @@ func (r *Repository) load(ctx context.Context, where string, args ...any) ([]cam
 		var id string
 		var m cameraingester.Media
 		var status string
-		if err := mediaRows.Scan(&id, &m.Path, &m.Type, &m.Size, &status, &m.Reason); err != nil {
+		if err := mediaRows.Scan(&id, &m.Path, &m.Type, &m.Size, &status, &m.Reason, &m.ModifiedAt, &m.Hash); err != nil {
 			return nil, err
 		}
 		m.Status = cameraingester.MediaStatus(status)
@@ -191,15 +191,34 @@ func (r *Repository) load(ctx context.Context, where string, args ...any) ([]cam
 		}
 		imports[index[id]].Ignored = append(imports[index[id]].Ignored, f)
 	}
-	return imports, ignoredRows.Err()
+	if err := ignoredRows.Err(); err != nil {
+		return nil, err
+	}
+
+	skippedRows, err := r.pool.Query(ctx,
+		"SELECT import_id, path, size FROM camera_ingester_skipped WHERE import_id = ANY($1) ORDER BY path", ids)
+	if err != nil {
+		return nil, err
+	}
+	defer skippedRows.Close()
+	for skippedRows.Next() {
+		var id string
+		var f cameraingester.SkippedFile
+		if err := skippedRows.Scan(&id, &f.Path, &f.Size); err != nil {
+			return nil, err
+		}
+		imports[index[id]].Skipped = append(imports[index[id]].Skipped, f)
+	}
+	return imports, skippedRows.Err()
 }
 
 // RecordMedia stores or replaces the Media at m.Path.
 func (r *Repository) RecordMedia(ctx context.Context, id string, m cameraingester.Media) error {
 	return r.record(ctx, id,
-		"INSERT INTO camera_ingester_media (import_id, path, type, size, status, reason) VALUES ($1, $2, $3, $4, $5, $6) "+
-			"ON CONFLICT (import_id, path) DO UPDATE SET type = EXCLUDED.type, size = EXCLUDED.size, status = EXCLUDED.status, reason = EXCLUDED.reason",
-		id, m.Path, m.Type, m.Size, string(m.Status), m.Reason)
+		"INSERT INTO camera_ingester_media (import_id, path, type, size, status, reason, modified_at, hash) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) "+
+			"ON CONFLICT (import_id, path) DO UPDATE SET type = EXCLUDED.type, size = EXCLUDED.size, status = EXCLUDED.status, reason = EXCLUDED.reason, "+
+			"modified_at = EXCLUDED.modified_at, hash = EXCLUDED.hash",
+		id, m.Path, m.Type, m.Size, string(m.Status), m.Reason, m.ModifiedAt, m.Hash)
 }
 
 // RecordIgnored stores or replaces the ignored file at f.Path.
@@ -208,6 +227,14 @@ func (r *Repository) RecordIgnored(ctx context.Context, id string, f camerainges
 		"INSERT INTO camera_ingester_ignored (import_id, path, reason) VALUES ($1, $2, $3) "+
 			"ON CONFLICT (import_id, path) DO UPDATE SET reason = EXCLUDED.reason",
 		id, f.Path, f.Reason)
+}
+
+// RecordSkipped stores or replaces the skipped file at f.Path.
+func (r *Repository) RecordSkipped(ctx context.Context, id string, f cameraingester.SkippedFile) error {
+	return r.record(ctx, id,
+		"INSERT INTO camera_ingester_skipped (import_id, path, size) VALUES ($1, $2, $3) "+
+			"ON CONFLICT (import_id, path) DO UPDATE SET size = EXCLUDED.size",
+		id, f.Path, f.Size)
 }
 
 func (r *Repository) record(ctx context.Context, id, query string, args ...any) error {

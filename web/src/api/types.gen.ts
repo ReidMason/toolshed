@@ -57,6 +57,14 @@ export type Import = {
         path: string;
         reason: string;
     }>;
+    skippedCount: number;
+    /**
+     * Files not imported because an identical file is already stored
+     */
+    skipped: Array<{
+        path: string;
+        size: number;
+    }>;
 };
 
 export type UploadResult = {
@@ -208,6 +216,10 @@ export type UploadMediaData = {
          * The file's path relative to the card root
          */
         path: string;
+        /**
+         * The file's modified time in Unix milliseconds, used to recognise it on a later Import
+         */
+        modifiedAt?: number;
     };
     url: '/api/camera-ingester/imports/{id}/media';
 };
@@ -231,6 +243,45 @@ export type UploadMediaResponses = {
 };
 
 export type UploadMediaResponse = UploadMediaResponses[keyof UploadMediaResponses];
+
+export type CheckMediaData = {
+    body: {
+        path: string;
+        size: number;
+        modifiedAt: number;
+        /**
+         * Hex SHA-256 of the file, sent after a hash-needed answer
+         */
+        sha256?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/camera-ingester/imports/{id}/media/check';
+};
+
+export type CheckMediaErrors = {
+    /**
+     * The path was empty, absolute or escapes the card root
+     */
+    400: unknown;
+    /**
+     * No such Import
+     */
+    404: unknown;
+};
+
+export type CheckMediaResponses = {
+    /**
+     * Whether to upload, send the hash, or skip the file
+     */
+    200: {
+        outcome: 'upload' | 'hash-needed' | 'skipped';
+    };
+};
+
+export type CheckMediaResponse = CheckMediaResponses[keyof CheckMediaResponses];
 
 export type CompleteImportData = {
     body?: never;

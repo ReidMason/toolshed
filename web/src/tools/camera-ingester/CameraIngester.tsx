@@ -13,12 +13,13 @@ function CardPicker() {
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+  const [importAnyway, setImportAnyway] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
   const run = useMutation({
     mutationFn: async (files: CardFile[]) => {
       setProgress({ done: 0, total: files.length });
-      return uploadCard(files, (done) => setProgress({ done, total: files.length }));
+      return uploadCard(files, (done) => setProgress({ done, total: files.length }), { importAnyway });
     },
     onSettled: async () => {
       setProgress(null);
@@ -61,6 +62,15 @@ function CardPicker() {
       >
         {run.isPending ? "Importing" : "Choose card folder"}
       </button>
+      <label className="flex min-h-11 items-center gap-2 text-sm text-slate-300">
+        <input
+          type="checkbox"
+          checked={importAnyway}
+          disabled={run.isPending}
+          onChange={(event) => setImportAnyway(event.target.checked)}
+        />
+        Import anyway (re-import files already stored)
+      </label>
       <input
         ref={input}
         type="file"
@@ -85,6 +95,9 @@ function CardPicker() {
         </div>
       )}
       {run.error instanceof ImportRefusedError && <p className="text-red-400">{run.error.message}</p>}
+      {run.data && run.data.skipped > 0 && (
+        <p className="text-slate-400">{run.data.skipped} files already stored were skipped.</p>
+      )}
       {run.data && run.data.failed.length > 0 && (
         <p className="text-red-400">
           {run.data.failed.length} files failed verification, so the Import is incomplete. Do not format the card.
