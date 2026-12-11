@@ -8,8 +8,43 @@ import { CameraSelect, CamerasPanel, newCamera, unlabelled, useCameras } from "@
 import { ImportStats, StatusBadge } from "@/tools/camera-ingester/ImportSummary";
 import { type CardFile, type DropEntry, collectDropped, pickedCardFiles } from "@/tools/camera-ingester/lib/cardFiles";
 import { exifHeadBytes, firstPhoto, layoutSignature } from "@/tools/camera-ingester/lib/cameras";
+import { type FileProgress, filePercent, overallPercent } from "@/tools/camera-ingester/lib/progress";
 import { camerasKey, importsKey } from "@/tools/camera-ingester/lib/queryKeys";
 import { ImportRefusedError, uploadCard } from "@/tools/camera-ingester/lib/uploadCard";
+
+type Upload = { paths: string[]; files: FileProgress[]; current: number };
+
+function ProgressBar({ label, percent }: { label: string; percent: number }) {
+  return (
+    <progress
+      value={percent}
+      max={100}
+      aria-label={label}
+      className="h-1.5 w-full overflow-hidden rounded-full [&::-moz-progress-bar]:bg-sky-500 [&::-webkit-progress-bar]:bg-slate-800 [&::-webkit-progress-value]:bg-sky-500"
+    />
+  );
+}
+
+function UploadProgress({ upload }: { upload: Upload }) {
+  const { paths, files, current } = upload;
+  const finished = files.filter((f) => f.loaded >= f.size).length;
+  return (
+    <div className="flex w-full min-w-0 flex-col gap-3 text-left">
+      <div className="flex flex-col gap-1">
+        <ProgressBar label="Import progress" percent={overallPercent(files)} />
+        <p className="text-sm tabular-nums text-slate-400">
+          {finished} of {files.length} files · {overallPercent(files)}%
+        </p>
+      </div>
+      <div className="flex min-w-0 flex-col gap-1">
+        <p title={paths[current]} className="truncate text-sm text-slate-300">
+          {paths[current]}
+        </p>
+        <ProgressBar label="Current file progress" percent={filePercent(files[current])} />
+      </div>
+    </div>
+  );
+}
 
 interface StagedCard {
   files: CardFile[];
@@ -28,20 +63,26 @@ function CardPicker() {
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [progress, setProgress] = useState<Upload | null>(null);
   const [staged, setStaged] = useState<StagedCard | null>(null);
   const { data: cameras = [] } = useCameras();
 
   const run = useMutation({
     mutationFn: async (card: StagedCard) => {
-      setProgress({ done: 0, total: card.files.length });
       let cameraId = card.cameraId;
       if (cameraId === newCamera) {
         const { data } = await createCamera({ body: { name: card.newName }, throwOnError: true });
         cameraId = data.id;
       }
+      const files = card.files;
+      const sizes = files.map(({ file }) => ({ size: file.size, loaded: 0 }));
+      const paths = files.map(({ path }) => path);
+      setProgress({ paths, files: sizes, current: 0 });
       const label = { cameraId: cameraId || undefined, layoutSignature: card.signature };
-      return uploadCard(card.files, label, (done) => setProgress({ done, total: card.files.length }));
+      return uploadCard(files, label, (index, loaded) => {
+        sizes[index] = { ...sizes[index], loaded };
+        setProgress({ paths, files: [...sizes], current: index });
+      });
     },
     onSuccess: () => setStaged(null),
     onSettled: async () => {
@@ -78,7 +119,7 @@ function CardPicker() {
         setDragging(false);
         if (!run.isPending) void onDrop(event.dataTransfer.items);
       }}
-      className={`flex flex-col items-center gap-4 rounded-lg border-2 border-dashed px-6 py-10 text-center transition-colors ${
+      className={`flex min-w-0 flex-col items-center gap-4 rounded-lg border-2 border-dashed px-6 py-10 text-center transition-colors ${
         dragging ? "border-sky-400 bg-sky-400/10" : "border-slate-700"
       }`}
     >
@@ -148,19 +189,7 @@ function CardPicker() {
           </div>
         </form>
       )}
-      {progress && (
-        <div className="flex w-full flex-col gap-1">
-          <progress
-            value={progress.done}
-            max={progress.total}
-            aria-label="Import progress"
-            className="h-1.5 w-full overflow-hidden rounded-full [&::-moz-progress-bar]:bg-sky-500 [&::-webkit-progress-bar]:bg-slate-800 [&::-webkit-progress-value]:bg-sky-500"
-          />
-          <p className="text-sm tabular-nums text-slate-400">
-            {progress.done} of {progress.total} files
-          </p>
-        </div>
-      )}
+      {progress && <UploadProgress upload={progress} />}
       {run.error instanceof ImportRefusedError && <p className="text-red-400">{run.error.message}</p>}
       {run.data && run.data.failed.length > 0 && (
         <p className="text-red-400">
