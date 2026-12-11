@@ -2,6 +2,8 @@ package cameraingester
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"math"
 	"slices"
@@ -12,22 +14,45 @@ import (
 type MemoryDirectory struct {
 	mu    sync.Mutex
 	files map[string][]byte
+	parts map[string][]byte
 	free  int64
 }
 
 func NewMemoryDirectory() *MemoryDirectory {
-	return &MemoryDirectory{files: map[string][]byte{}, free: math.MaxInt64}
+	return &MemoryDirectory{files: map[string][]byte{}, parts: map[string][]byte{}, free: math.MaxInt64}
 }
 
-func (d *MemoryDirectory) Put(_ context.Context, path string, r io.Reader) (int64, error) {
+func (d *MemoryDirectory) WritePart(_ context.Context, path string, offset int64, r io.Reader) (int64, error) {
 	data, err := io.ReadAll(r)
-	if err != nil {
-		return 0, err
-	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if offset == 0 {
+		delete(d.parts, path)
+	} else if int64(len(d.parts[path])) != offset {
+		return 0, ErrOffsetMismatch
+	}
+	if err != nil {
+		return int64(len(d.parts[path])), err
+	}
+	part := append(d.parts[path], data...)
+	d.parts[path] = part
+	return int64(len(part)), nil
+}
+
+func (d *MemoryDirectory) PartSize(_ context.Context, path string) (int64, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return int64(len(d.parts[path])), nil
+}
+
+func (d *MemoryDirectory) Commit(_ context.Context, path string) (int64, string, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	data := d.parts[path]
+	delete(d.parts, path)
 	d.files[path] = data
-	return int64(len(data)), nil
+	sum := sha256.Sum256(data)
+	return int64(len(data)), hex.EncodeToString(sum[:]), nil
 }
 
 // SetFreeSpace sets the bytes FreeSpace reports; it is unlimited by default.

@@ -2,17 +2,18 @@
 package cameraingester
 
 import (
+	"cmp"
 	cryptorand "crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"slices"
-	"sync"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ReidMason/toolshed/internal/httpx"
@@ -51,6 +52,8 @@ func (t Tool) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /imports", t.listImports)
 	mux.HandleFunc("GET /imports/{id}", t.getImport)
 	mux.HandleFunc("PUT /imports/{id}/media", t.uploadMedia)
+	mux.HandleFunc("GET /imports/{id}/media", t.listVerified)
+	mux.HandleFunc("GET /imports/{id}/media/offset", t.mediaOffset)
 	mux.HandleFunc("POST /imports/{id}/complete", t.completeImport)
 }
 
@@ -192,9 +195,30 @@ func validHash(h string) bool {
 type uploadResult struct {
 	Outcome string `json:"outcome"`
 	Reason  string `json:"reason,omitempty"`
+	Offset  int64  `json:"offset,omitempty"`
 }
 
-func (t Tool) uploadMedia(w http.ResponseWriter, r *http.Request) {
+type verifiedView struct {
+	Path string `json:"path"`
+	Size int64  `json:"size"`
+}
+
+func (t Tool) listVerified(w http.ResponseWriter, r *http.Request) {
+	imp, err := t.repo.Get(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeRepoError(w, r, "get import", err)
+		return
+	}
+	out := []verifiedView{}
+	for _, m := range imp.Media {
+		if m.Status == MediaVerified {
+			out = append(out, verifiedView{Path: m.Path, Size: m.Size})
+		}
+	}
+	httpx.WriteJSON(w, out)
+}
+
+func (t Tool) mediaOffset(w http.ResponseWriter, r *http.Request) {
 	imp, err := t.repo.Get(r.Context(), r.PathValue("id"))
 	if err != nil {
 		writeRepoError(w, r, "get import", err)
@@ -205,8 +229,34 @@ func (t Tool) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid path", http.StatusBadRequest)
 		return
 	}
+	offset, err := t.dir.PartSize(r.Context(), imp.Directory+"/"+cardPath)
+	if err != nil {
+		serverError(w, r, "read received bytes", err, "path", cardPath)
+		return
+	}
+	httpx.WriteJSON(w, map[string]int64{"offset": offset})
+}
+
+func (t Tool) uploadMedia(w http.ResponseWriter, r *http.Request) {
+	imp, err := t.repo.Get(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeRepoError(w, r, "get import", err)
+		return
+	}
+	q := r.URL.Query()
+	cardPath, ok := cleanMediaPath(q.Get("path"))
+	if !ok {
+		http.Error(w, "invalid path", http.StatusBadRequest)
+		return
+	}
+	offset, err := strconv.ParseInt(cmp.Or(q.Get("offset"), "0"), 10, 64)
+	if err != nil || offset < 0 {
+		http.Error(w, "invalid offset", http.StatusBadRequest)
+		return
+	}
+	more := q.Get("more") == "1"
 	browserHash := r.Header.Get(hashHeader)
-	if !validHash(browserHash) {
+	if !more && !validHash(browserHash) {
 		http.Error(w, "missing or invalid "+hashHeader, http.StatusBadRequest)
 		return
 	}
@@ -219,14 +269,27 @@ func (t Tool) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, uploadResult{Outcome: "ignored", Reason: reason})
 		return
 	}
-	hasher := sha256.New()
-	size, err := t.dir.Put(r.Context(), imp.Directory+"/"+cardPath, io.TeeReader(r.Body, hasher))
+	stored := imp.Directory + "/" + cardPath
+	received, err := t.dir.WritePart(r.Context(), stored, offset, r.Body)
+	if errors.Is(err, ErrOffsetMismatch) {
+		http.Error(w, "offset does not match the bytes received", http.StatusConflict)
+		return
+	}
 	if err != nil {
 		serverError(w, r, "store media", err, "path", cardPath)
 		return
 	}
+	if more {
+		httpx.WriteJSON(w, uploadResult{Outcome: "partial", Offset: received})
+		return
+	}
+	size, serverHash, err := t.dir.Commit(r.Context(), stored)
+	if err != nil {
+		serverError(w, r, "commit media", err, "path", cardPath)
+		return
+	}
 	media := Media{Path: cardPath, Type: mediaType, Size: size, Status: MediaVerified}
-	if !strings.EqualFold(hex.EncodeToString(hasher.Sum(nil)), browserHash) {
+	if !strings.EqualFold(serverHash, browserHash) {
 		media.Status, media.Reason = MediaFailed, "hash mismatch"
 	}
 	if err := t.repo.RecordMedia(r.Context(), imp.ID, media); err != nil {

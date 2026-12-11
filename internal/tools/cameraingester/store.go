@@ -10,9 +10,19 @@ import (
 // ErrImportNotFound is returned when no Import has the requested id.
 var ErrImportNotFound = errors.New("import not found")
 
+// ErrOffsetMismatch is returned when a chunk does not start where the received bytes end.
+var ErrOffsetMismatch = errors.New("offset does not match received bytes")
+
 // MediaDirectory holds Media bytes under slash-separated relative paths.
 type MediaDirectory interface {
-	Put(ctx context.Context, path string, r io.Reader) (size int64, err error)
+	// WritePart appends r to the unfinished file at path and returns the bytes received so far.
+	// Offset 0 restarts the file; any other offset must equal the bytes already received, else ErrOffsetMismatch.
+	// If r fails midway the file keeps only the bytes received before this call.
+	WritePart(ctx context.Context, path string, offset int64, r io.Reader) (received int64, err error)
+	// PartSize returns the bytes received so far for the unfinished file at path, or 0 if there is none.
+	PartSize(ctx context.Context, path string) (int64, error)
+	// Commit finishes the unfinished file at path and returns its size and hex SHA-256 as stored.
+	Commit(ctx context.Context, path string) (size int64, sha256Hex string, err error)
 	// FreeSpace returns the bytes available for new Media.
 	FreeSpace(ctx context.Context) (int64, error)
 }

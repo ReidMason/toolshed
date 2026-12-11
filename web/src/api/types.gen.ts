@@ -60,8 +60,17 @@ export type Import = {
 };
 
 export type UploadResult = {
-    outcome: 'verified' | 'failed' | 'ignored';
+    outcome: 'verified' | 'failed' | 'ignored' | 'partial';
     reason?: string;
+    /**
+     * Bytes received so far, set when the outcome is partial
+     */
+    offset?: number;
+};
+
+export type VerifiedMedia = {
+    path: string;
+    size: number;
 };
 
 export type Health = {
@@ -192,13 +201,38 @@ export type GetImportResponses = {
 
 export type GetImportResponse = GetImportResponses[keyof GetImportResponses];
 
+export type ListVerifiedMediaData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/camera-ingester/imports/{id}/media';
+};
+
+export type ListVerifiedMediaErrors = {
+    /**
+     * No such Import
+     */
+    404: unknown;
+};
+
+export type ListVerifiedMediaResponses = {
+    /**
+     * Verified Media with path and size
+     */
+    200: Array<VerifiedMedia>;
+};
+
+export type ListVerifiedMediaResponse = ListVerifiedMediaResponses[keyof ListVerifiedMediaResponses];
+
 export type UploadMediaData = {
     body: Blob | File;
-    headers: {
+    headers?: {
         /**
-         * Hex SHA-256 the browser computed for the file; a mismatch with the server's hash marks the Media failed
+         * Hex SHA-256 the browser computed for the whole file, required on the final chunk; a mismatch with the server's hash marks the Media failed
          */
-        'X-Content-SHA256': string;
+        'X-Content-SHA256'?: string;
     };
     path: {
         id: string;
@@ -208,19 +242,31 @@ export type UploadMediaData = {
          * The file's path relative to the card root
          */
         path: string;
+        /**
+         * Where this chunk starts; 0 (the default) starts the file over, otherwise it must equal the bytes already received
+         */
+        offset?: number;
+        /**
+         * Set to 1 when more chunks follow; the file is finished and verified by the chunk without it
+         */
+        more?: string;
     };
     url: '/api/camera-ingester/imports/{id}/media';
 };
 
 export type UploadMediaErrors = {
     /**
-     * The path was empty, absolute or escapes the card root, or X-Content-SHA256 was missing or not a SHA-256 hex digest
+     * The path was empty, absolute or escapes the card root, the offset was invalid, or the final chunk's X-Content-SHA256 was missing or not a SHA-256 hex digest
      */
     400: unknown;
     /**
      * No such Import
      */
     404: unknown;
+    /**
+     * The offset does not match the bytes received; read the offset and continue from there
+     */
+    409: unknown;
 };
 
 export type UploadMediaResponses = {
@@ -231,6 +277,42 @@ export type UploadMediaResponses = {
 };
 
 export type UploadMediaResponse = UploadMediaResponses[keyof UploadMediaResponses];
+
+export type GetMediaOffsetData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query: {
+        /**
+         * The file's path relative to the card root
+         */
+        path: string;
+    };
+    url: '/api/camera-ingester/imports/{id}/media/offset';
+};
+
+export type GetMediaOffsetErrors = {
+    /**
+     * The path was empty, absolute or escapes the card root
+     */
+    400: unknown;
+    /**
+     * No such Import
+     */
+    404: unknown;
+};
+
+export type GetMediaOffsetResponses = {
+    /**
+     * Bytes received so far; 0 when nothing is pending
+     */
+    200: {
+        offset: number;
+    };
+};
+
+export type GetMediaOffsetResponse = GetMediaOffsetResponses[keyof GetMediaOffsetResponses];
 
 export type CompleteImportData = {
     body?: never;
