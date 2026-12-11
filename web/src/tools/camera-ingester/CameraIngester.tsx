@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 
 import { createCamera, identifyCamera, listImports } from "@/api/sdk.gen";
 import { CameraSelect, CamerasPanel, newCamera, unlabelled, useCameras } from "@/tools/camera-ingester/CamerasPanel";
-import { ImportStats, StatusBadge } from "@/tools/camera-ingester/ImportSummary";
+import { ImportStats, ImportSummary, StatusBadge } from "@/tools/camera-ingester/ImportSummary";
 import { type CardFile, type DropEntry, collectDropped, pickedCardFiles } from "@/tools/camera-ingester/lib/cardFiles";
 import { exifHeadBytes, firstPhoto, layoutSignature } from "@/tools/camera-ingester/lib/cameras";
 import { type FileProgress, filePercent, overallPercent } from "@/tools/camera-ingester/lib/progress";
@@ -54,6 +54,20 @@ function useImports() {
       return data;
     },
   });
+}
+
+function CompletedSummary({ id }: { id: string }) {
+  const imp = useImports().data?.find((i) => i.id === id);
+  if (!imp) return null;
+  return (
+    <div className="flex w-full min-w-0 flex-col gap-2 text-left">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-300">Import summary</h2>
+      <ImportSummary imp={imp} />
+      <Link to="/camera-ingester/$id" params={{ id }} className="flex min-h-11 items-center text-sky-400 hover:underline">
+        View Import
+      </Link>
+    </div>
+  );
 }
 
 interface StagedCard {
@@ -229,14 +243,12 @@ function CardPicker() {
       )}
       {progress && <UploadProgress upload={progress} />}
       {run.error instanceof ImportRefusedError && <p className="text-red-400">{run.error.message}</p>}
-      {run.data && run.data.skipped > 0 && (
-        <p className="text-slate-400">{run.data.skipped} files already stored were skipped.</p>
-      )}
       {run.data && run.data.failed.length > 0 && (
         <p className="text-red-400">
           {run.data.failed.length} files failed verification, so the Import is incomplete. Choose the card folder again to retry them. Do not format the card.
         </p>
       )}
+      {run.data && <CompletedSummary id={run.data.id} />}
       {run.isError && !(run.error instanceof ImportRefusedError) && (
         <p className="text-red-400">Import interrupted. Choose the card folder again to resume where it stopped.</p>
       )}
