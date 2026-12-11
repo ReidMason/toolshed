@@ -1,18 +1,28 @@
 import { completeImport, startImport } from "@/api/sdk.gen";
 import type { CardFile } from "@/tools/camera-ingester/lib/cardFiles";
 
-export async function uploadCard(files: CardFile[], onProgress: (done: number) => void): Promise<string> {
+function putFile(url: string, file: File, onLoaded: (loaded: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url);
+    if (file.type) xhr.setRequestHeader("Content-Type", file.type);
+    xhr.upload.onprogress = (event) => onLoaded(event.loaded);
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Upload failed (${xhr.status})`)));
+    xhr.onerror = () => reject(new Error("Upload failed"));
+    xhr.send(file);
+  });
+}
+
+export async function uploadCard(
+  files: CardFile[],
+  onProgress: (index: number, loaded: number) => void,
+): Promise<string> {
   const { data: started } = await startImport({ throwOnError: true });
   const base = `/api/camera-ingester/imports/${started.id}`;
-  let done = 0;
-  for (const { file, path } of files) {
-    const response = await fetch(`${base}/media?path=${encodeURIComponent(path)}`, {
-      method: "PUT",
-      headers: file.type ? { "Content-Type": file.type } : undefined,
-      body: file,
-    });
-    if (!response.ok) throw new Error(`Upload failed for ${path}`);
-    onProgress(++done);
+  for (const [index, { file, path }] of files.entries()) {
+    onProgress(index, 0);
+    await putFile(`${base}/media?path=${encodeURIComponent(path)}`, file, (loaded) => onProgress(index, loaded));
+    onProgress(index, file.size);
   }
   await completeImport({ path: { id: started.id }, throwOnError: true });
   return started.id;

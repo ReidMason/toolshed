@@ -178,6 +178,34 @@ for (const width of widths) {
       await expectFits(page);
     });
 
+    test("folder picker is a directory input and upload progress fits", async ({ page }) => {
+      await page.goto("/camera-ingester");
+      await expect(page.getByRole("button", { name: "Choose card folder" })).toBeVisible();
+      await expect(page.locator("input[type=file][webkitdirectory]")).toHaveCount(1);
+
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      await page.route("**/api/camera-ingester/imports/*/media*", async (route) => {
+        await gate;
+        await route.continue();
+      });
+
+      const card = mkdtempSync(join(tmpdir(), "card-"));
+      const deep = join(card, ...Array.from({ length: 8 }, () => "deeply-nested-directory"));
+      mkdirSync(deep, { recursive: true });
+      writeFileSync(join(deep, `${"very-long-file-name-".repeat(6)}.ARW`), "raw");
+      await page.locator("input[type=file]").setInputFiles(card);
+
+      await expect(page.getByRole("progressbar", { name: "Import progress" })).toBeVisible();
+      await expect(page.getByRole("progressbar", { name: "Current file progress" })).toBeVisible();
+      await expect(page.getByText("0 of 1 files")).toBeVisible();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, "page horizontal overflow in px").toBeLessThanOrEqual(0);
+
+      release();
+      await expect(page.getByRole("progressbar", { name: "Import progress" })).toBeHidden();
+    });
+
     test("new bundle dialog fits", async ({ page }) => {
       await page.goto("/files");
       await page.getByRole("button", { name: "New Bundle" }).click();
