@@ -98,3 +98,14 @@ func TestS3EndpointRequiresCredentialsAndBucket(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestMediaDirIsOptional(t *testing.T) {
+	cfg, err := config.Load(env(nil))
+	if err != nil || cfg.MediaDir != "" {
+		t.Fatalf("cfg = %+v, err = %v", cfg, err)
+	}
+	cfg, err = config.Load(env(map[string]string{"MEDIA_DIR": "/media"}))
+	if err != nil || cfg.MediaDir != "/media" {
+		t.Fatalf("cfg = %+v, err = %v", cfg, err)
+	}
+}

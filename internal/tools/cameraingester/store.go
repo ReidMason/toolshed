@@ -1,0 +1,62 @@
+package cameraingester
+
+import (
+	"context"
+	"errors"
+	"io"
+	"time"
+)
+
+// ErrImportNotFound is returned when no Import has the requested id.
+var ErrImportNotFound = errors.New("import not found")
+
+// MediaDirectory holds Media bytes under slash-separated relative paths.
+type MediaDirectory interface {
+	Put(ctx context.Context, path string, r io.Reader) (size int64, err error)
+}
+
+// Repository holds Import metadata.
+type Repository interface {
+	Create(ctx context.Context, imp Import) error
+	// List returns Imports newest first.
+	List(ctx context.Context) ([]Import, error)
+	// Get returns ErrImportNotFound when the id is unknown.
+	Get(ctx context.Context, id string) (Import, error)
+	// RecordMedia stores or replaces the Media at m.Path; it returns ErrImportNotFound when the id is unknown.
+	RecordMedia(ctx context.Context, id string, m Media) error
+	// RecordIgnored stores or replaces the ignored file at f.Path; it returns ErrImportNotFound when the id is unknown.
+	RecordIgnored(ctx context.Context, id string, f IgnoredFile) error
+	// Complete marks the Import complete; it returns ErrImportNotFound when the id is unknown.
+	Complete(ctx context.Context, id string) error
+}
+
+// Status is the lifecycle state of an Import.
+type Status string
+
+const (
+	StatusImporting Status = "importing"
+	StatusComplete  Status = "complete"
+)
+
+// Import is one pass of pulling Media off a card into Directory.
+type Import struct {
+	ID        string
+	Directory string
+	Status    Status
+	CreatedAt time.Time
+	Media     []Media
+	Ignored   []IgnoredFile
+}
+
+// Media is a stored photo or video, at Path relative to the card root.
+type Media struct {
+	Path string
+	Type string
+	Size int64
+}
+
+// IgnoredFile is a card file that was not stored, and why.
+type IgnoredFile struct {
+	Path   string
+	Reason string
+}

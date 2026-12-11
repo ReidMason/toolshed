@@ -1,0 +1,232 @@
+// Package postgres is the pgx-backed Import repository of the Camera Ingester tool.
+package postgres
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"sort"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ReidMason/toolshed/internal/tools/cameraingester"
+)
+
+//go:embed migrations/*.sql
+var migrationFS embed.FS
+
+const migrationLockID = 7_402_003
+
+const foreignKeyViolation = "23503"
+
+// Repository stores Imports in Postgres.
+type Repository struct {
+	pool *pgxpool.Pool
+}
+
+var _ cameraingester.Repository = (*Repository)(nil)
+
+// Open connects to url and applies any pending migrations.
+func Open(ctx context.Context, url string) (*Repository, error) {
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		return nil, fmt.Errorf("connect to postgres: %w", err)
+	}
+	if err := migrate(ctx, pool); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	return &Repository{pool: pool}, nil
+}
+
+// Close releases the connection pool.
+func (r *Repository) Close() { r.pool.Close() }
+
+func migrate(ctx context.Context, pool *pgxpool.Pool) error {
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("connect to postgres: %w", err)
+	}
+	defer conn.Release()
+
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock($1)", migrationLockID); err != nil {
+		return err
+	}
+	defer func() { _, _ = conn.Exec(context.WithoutCancel(ctx), "SELECT pg_advisory_unlock($1)", migrationLockID) }()
+
+	if _, err := conn.Exec(ctx, "CREATE TABLE IF NOT EXISTS camera_ingester_schema_migrations (name TEXT PRIMARY KEY)"); err != nil {
+		return err
+	}
+	entries, err := fs.ReadDir(migrationFS, "migrations")
+	if err != nil {
+		return err
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	sort.Strings(names)
+
+	for _, name := range names {
+		var applied bool
+		if err := conn.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM camera_ingester_schema_migrations WHERE name = $1)", name).Scan(&applied); err != nil {
+			return err
+		}
+		if applied {
+			continue
+		}
+		sql, err := migrationFS.ReadFile("migrations/" + name)
+		if err != nil {
+			return err
+		}
+		tx, err := conn.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, string(sql)); err != nil {
+			_ = tx.Rollback(ctx)
+			return fmt.Errorf("migration %s: %w", name, err)
+		}
+		if _, err := tx.Exec(ctx, "INSERT INTO camera_ingester_schema_migrations (name) VALUES ($1)", name); err != nil {
+			_ = tx.Rollback(ctx)
+			return err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Create stores the Import.
+func (r *Repository) Create(ctx context.Context, imp cameraingester.Import) error {
+	_, err := r.pool.Exec(ctx,
+		"INSERT INTO camera_ingester_imports (id, directory, status, created_at) VALUES ($1, $2, $3, $4)",
+		imp.ID, imp.Directory, string(imp.Status), imp.CreatedAt)
+	return err
+}
+
+// Get returns the Import with its Media and ignored files, or cameraingester.ErrImportNotFound.
+func (r *Repository) Get(ctx context.Context, id string) (cameraingester.Import, error) {
+	imports, err := r.load(ctx, "WHERE id = $1", id)
+	if err != nil {
+		return cameraingester.Import{}, err
+	}
+	if len(imports) == 0 {
+		return cameraingester.Import{}, cameraingester.ErrImportNotFound
+	}
+	return imports[0], nil
+}
+
+// List returns every Import with its Media and ignored files, newest first.
+func (r *Repository) List(ctx context.Context) ([]cameraingester.Import, error) {
+	return r.load(ctx, "")
+}
+
+func (r *Repository) load(ctx context.Context, where string, args ...any) ([]cameraingester.Import, error) {
+	rows, err := r.pool.Query(ctx,
+		"SELECT id, directory, status, created_at FROM camera_ingester_imports "+where+" ORDER BY created_at DESC, seq DESC", args...)
+	if err != nil {
+		return nil, err
+	}
+	imports := []cameraingester.Import{}
+	index := map[string]int{}
+	for rows.Next() {
+		var imp cameraingester.Import
+		var status string
+		if err := rows.Scan(&imp.ID, &imp.Directory, &status, &imp.CreatedAt); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		imp.Status = cameraingester.Status(status)
+		index[imp.ID] = len(imports)
+		imports = append(imports, imp)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(imports) == 0 {
+		return imports, nil
+	}
+	ids := make([]string, 0, len(imports))
+	for _, imp := range imports {
+		ids = append(ids, imp.ID)
+	}
+
+	mediaRows, err := r.pool.Query(ctx,
+		"SELECT import_id, path, type, size FROM camera_ingester_media WHERE import_id = ANY($1) ORDER BY path", ids)
+	if err != nil {
+		return nil, err
+	}
+	defer mediaRows.Close()
+	for mediaRows.Next() {
+		var id string
+		var m cameraingester.Media
+		if err := mediaRows.Scan(&id, &m.Path, &m.Type, &m.Size); err != nil {
+			return nil, err
+		}
+		imports[index[id]].Media = append(imports[index[id]].Media, m)
+	}
+	if err := mediaRows.Err(); err != nil {
+		return nil, err
+	}
+
+	ignoredRows, err := r.pool.Query(ctx,
+		"SELECT import_id, path, reason FROM camera_ingester_ignored WHERE import_id = ANY($1) ORDER BY path", ids)
+	if err != nil {
+		return nil, err
+	}
+	defer ignoredRows.Close()
+	for ignoredRows.Next() {
+		var id string
+		var f cameraingester.IgnoredFile
+		if err := ignoredRows.Scan(&id, &f.Path, &f.Reason); err != nil {
+			return nil, err
+		}
+		imports[index[id]].Ignored = append(imports[index[id]].Ignored, f)
+	}
+	return imports, ignoredRows.Err()
+}
+
+// RecordMedia stores or replaces the Media at m.Path.
+func (r *Repository) RecordMedia(ctx context.Context, id string, m cameraingester.Media) error {
+	return r.record(ctx, id,
+		"INSERT INTO camera_ingester_media (import_id, path, type, size) VALUES ($1, $2, $3, $4) "+
+			"ON CONFLICT (import_id, path) DO UPDATE SET type = EXCLUDED.type, size = EXCLUDED.size",
+		id, m.Path, m.Type, m.Size)
+}
+
+// RecordIgnored stores or replaces the ignored file at f.Path.
+func (r *Repository) RecordIgnored(ctx context.Context, id string, f cameraingester.IgnoredFile) error {
+	return r.record(ctx, id,
+		"INSERT INTO camera_ingester_ignored (import_id, path, reason) VALUES ($1, $2, $3) "+
+			"ON CONFLICT (import_id, path) DO UPDATE SET reason = EXCLUDED.reason",
+		id, f.Path, f.Reason)
+}
+
+func (r *Repository) record(ctx context.Context, id, query string, args ...any) error {
+	if _, err := r.pool.Exec(ctx, query, args...); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == foreignKeyViolation {
+			return cameraingester.ErrImportNotFound
+		}
+		return err
+	}
+	return nil
+}
+
+// Complete marks the Import complete, or returns cameraingester.ErrImportNotFound.
+func (r *Repository) Complete(ctx context.Context, id string) error {
+	tag, err := r.pool.Exec(ctx, "UPDATE camera_ingester_imports SET status = $2 WHERE id = $1", id, string(cameraingester.StatusComplete))
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return cameraingester.ErrImportNotFound
+	}
+	return nil
+}

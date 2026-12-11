@@ -21,6 +21,38 @@ export type SnippetSummary = {
     createdAt: string;
 };
 
+export type Import = {
+    id: string;
+    status: 'importing' | 'complete';
+    /**
+     * Where the Import's Media is stored, relative to the media directory
+     */
+    directory: string;
+    createdAt: string;
+    mediaCount: number;
+    /**
+     * Total size of stored Media in bytes
+     */
+    totalSize: number;
+    /**
+     * Stored Media counts keyed by type (raw, jpeg, hif, mp4, mov, xml, image, video)
+     */
+    byType: {
+        [key: string]: number;
+    };
+    /**
+     * Ignored file counts keyed by reason (unsupported, thumbnail, proxy)
+     */
+    ignored: {
+        [key: string]: number;
+    };
+};
+
+export type UploadResult = {
+    outcome: 'stored' | 'ignored';
+    reason?: string;
+};
+
 export type Health = {
     status: string;
     version: string;
@@ -54,6 +86,8 @@ export type BundleFile = {
     size: number;
 };
 
+export type ImportId = string;
+
 export type BundleId = string;
 
 export type SnippetId = string;
@@ -73,6 +107,122 @@ export type GetHealthResponses = {
 };
 
 export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
+
+export type ListImportsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/camera-ingester/imports';
+};
+
+export type ListImportsResponses = {
+    /**
+     * All Imports
+     */
+    200: Array<Import>;
+};
+
+export type ListImportsResponse = ListImportsResponses[keyof ListImportsResponses];
+
+export type StartImportData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/camera-ingester/imports';
+};
+
+export type StartImportResponses = {
+    /**
+     * The new Import, stored under unlabelled/<import timestamp>
+     */
+    201: Import;
+};
+
+export type StartImportResponse = StartImportResponses[keyof StartImportResponses];
+
+export type GetImportData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/camera-ingester/imports/{id}';
+};
+
+export type GetImportErrors = {
+    /**
+     * No such Import
+     */
+    404: unknown;
+};
+
+export type GetImportResponses = {
+    /**
+     * The Import
+     */
+    200: Import;
+};
+
+export type GetImportResponse = GetImportResponses[keyof GetImportResponses];
+
+export type UploadMediaData = {
+    body: Blob | File;
+    path: {
+        id: string;
+    };
+    query: {
+        /**
+         * The file's path relative to the card root
+         */
+        path: string;
+    };
+    url: '/api/camera-ingester/imports/{id}/media';
+};
+
+export type UploadMediaErrors = {
+    /**
+     * The path was empty, absolute or escapes the card root
+     */
+    400: unknown;
+    /**
+     * No such Import
+     */
+    404: unknown;
+};
+
+export type UploadMediaResponses = {
+    /**
+     * Whether the file was stored or ignored
+     */
+    200: UploadResult;
+};
+
+export type UploadMediaResponse = UploadMediaResponses[keyof UploadMediaResponses];
+
+export type CompleteImportData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/camera-ingester/imports/{id}/complete';
+};
+
+export type CompleteImportErrors = {
+    /**
+     * No such Import
+     */
+    404: unknown;
+};
+
+export type CompleteImportResponses = {
+    /**
+     * The completed Import
+     */
+    200: Import;
+};
+
+export type CompleteImportResponse = CompleteImportResponses[keyof CompleteImportResponses];
 
 export type ListBundlesData = {
     body?: never;

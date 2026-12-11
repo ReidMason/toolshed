@@ -1,3 +1,7 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { routes } from "./routes";
@@ -62,13 +66,15 @@ async function expectFits(page: Page, within?: Locator) {
 
 let bundleId = "";
 let snippetId = "";
+let importId = "";
 
 test.beforeAll(async ({ request }) => {
-  ({ bundleId, snippetId } = await seedWorstCaseData(request));
+  ({ bundleId, snippetId, importId } = await seedWorstCaseData(request));
 });
 
 const checkedPages = [
   ...routes.map((route) => ({ route, url: () => route })),
+  { route: "/camera-ingester/:id", url: () => `/camera-ingester/${importId}` },
   { route: "/snippets/new", url: () => "/snippets/new" },
   { route: "/snippets/:id", url: () => `/snippets/${snippetId}` },
 ];
@@ -158,6 +164,18 @@ for (const width of widths) {
       page.once("dialog", (d) => d.accept());
       await page.getByRole("button", { name: "Delete" }).click();
       await expect(page).toHaveURL(/\/snippets$/);
+    });
+
+    test("choosing a card folder imports its Media and lists the Import", async ({ page }) => {
+      await page.goto("/camera-ingester");
+      const card = mkdtempSync(join(tmpdir(), "card-"));
+      mkdirSync(join(card, "DCIM"));
+      writeFileSync(join(card, "DCIM", "DSC00002.ARW"), "raw");
+      writeFileSync(join(card, "C0001.MP4"), "video");
+      await page.locator("input[type=file]").setInputFiles(card);
+      await expect(page.getByRole("link", { name: /^unlabelled\// }).first()).toBeVisible();
+      await expect(page.getByText("2 Media").first()).toBeVisible();
+      await expectFits(page);
     });
 
     test("new bundle dialog fits", async ({ page }) => {

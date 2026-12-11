@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateBundleData, CreateBundleErrors, CreateBundleResponses, CreateSnippetData, CreateSnippetErrors, CreateSnippetResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DeleteSnippetData, DeleteSnippetErrors, DeleteSnippetResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, GetSnippetData, GetSnippetErrors, GetSnippetRawData, GetSnippetRawErrors, GetSnippetRawResponses, GetSnippetResponses, ListBundlesData, ListBundlesResponses, ListSnippetsData, ListSnippetsResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses, RenameSnippetData, RenameSnippetErrors, RenameSnippetResponses } from './types.gen';
+import type { CompleteImportData, CompleteImportErrors, CompleteImportResponses, CreateBundleData, CreateBundleErrors, CreateBundleResponses, CreateSnippetData, CreateSnippetErrors, CreateSnippetResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DeleteSnippetData, DeleteSnippetErrors, DeleteSnippetResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, GetImportData, GetImportErrors, GetImportResponses, GetSnippetData, GetSnippetErrors, GetSnippetRawData, GetSnippetRawErrors, GetSnippetRawResponses, GetSnippetResponses, ListBundlesData, ListBundlesResponses, ListImportsData, ListImportsResponses, ListSnippetsData, ListSnippetsResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses, RenameSnippetData, RenameSnippetErrors, RenameSnippetResponses, StartImportData, StartImportResponses, UploadMediaData, UploadMediaErrors, UploadMediaResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -22,6 +22,39 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
  * Liveness and build version
  */
 export const getHealth = <ThrowOnError extends boolean = false>(options?: Options<GetHealthData, ThrowOnError>): RequestResult<GetHealthResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetHealthResponses, unknown, ThrowOnError>({ url: '/api/health', ...options });
+
+/**
+ * List Imports, newest first
+ */
+export const listImports = <ThrowOnError extends boolean = false>(options?: Options<ListImportsData, ThrowOnError>): RequestResult<ListImportsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListImportsResponses, unknown, ThrowOnError>({ url: '/api/camera-ingester/imports', ...options });
+
+/**
+ * Start an Import; Media is then uploaded into it
+ */
+export const startImport = <ThrowOnError extends boolean = false>(options?: Options<StartImportData, ThrowOnError>): RequestResult<StartImportResponses, unknown, ThrowOnError> => (options?.client ?? client).post<StartImportResponses, unknown, ThrowOnError>({ url: '/api/camera-ingester/imports', ...options });
+
+/**
+ * Get an Import with counts by type, size and status
+ */
+export const getImport = <ThrowOnError extends boolean = false>(options: Options<GetImportData, ThrowOnError>): RequestResult<GetImportResponses, GetImportErrors, ThrowOnError> => (options.client ?? client).get<GetImportResponses, GetImportErrors, ThrowOnError>({ url: '/api/camera-ingester/imports/{id}', ...options });
+
+/**
+ * Upload one card file; unsupported, thumbnail and proxy files are ignored, not stored
+ */
+export const uploadMedia = <ThrowOnError extends boolean = false>(options: Options<UploadMediaData, ThrowOnError>): RequestResult<UploadMediaResponses, UploadMediaErrors, ThrowOnError> => (options.client ?? client).put<UploadMediaResponses, UploadMediaErrors, ThrowOnError>({
+    bodySerializer: null,
+    url: '/api/camera-ingester/imports/{id}/media',
+    ...options,
+    headers: {
+        'Content-Type': 'application/octet-stream',
+        ...options.headers
+    }
+});
+
+/**
+ * Mark an Import complete
+ */
+export const completeImport = <ThrowOnError extends boolean = false>(options: Options<CompleteImportData, ThrowOnError>): RequestResult<CompleteImportResponses, CompleteImportErrors, ThrowOnError> => (options.client ?? client).post<CompleteImportResponses, CompleteImportErrors, ThrowOnError>({ url: '/api/camera-ingester/imports/{id}/complete', ...options });
 
 /**
  * List Bundles, newest first
