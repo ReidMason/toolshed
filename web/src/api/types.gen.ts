@@ -23,6 +23,10 @@ export type SnippetSummary = {
 
 export type Import = {
     id: string;
+    /**
+     * Display name, defaults to the Import timestamp
+     */
+    name: string;
     status: 'importing' | 'complete';
     /**
      * Where the Import's Media is stored, relative to the media directory
@@ -167,6 +171,35 @@ export type StartImportResponses = {
 
 export type StartImportResponse = StartImportResponses[keyof StartImportResponses];
 
+export type DeleteImportData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/camera-ingester/imports/{id}';
+};
+
+export type DeleteImportErrors = {
+    /**
+     * No such Import
+     */
+    404: unknown;
+    /**
+     * The Import is still active
+     */
+    409: unknown;
+};
+
+export type DeleteImportResponses = {
+    /**
+     * The Import was deleted
+     */
+    204: void;
+};
+
+export type DeleteImportResponse = DeleteImportResponses[keyof DeleteImportResponses];
+
 export type GetImportData = {
     body?: never;
     path: {
@@ -191,6 +224,37 @@ export type GetImportResponses = {
 };
 
 export type GetImportResponse = GetImportResponses[keyof GetImportResponses];
+
+export type RenameImportData = {
+    body: {
+        name: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/camera-ingester/imports/{id}';
+};
+
+export type RenameImportErrors = {
+    /**
+     * The name was missing or blank
+     */
+    400: unknown;
+    /**
+     * No such Import
+     */
+    404: unknown;
+};
+
+export type RenameImportResponses = {
+    /**
+     * The renamed Import
+     */
+    200: Import;
+};
+
+export type RenameImportResponse = RenameImportResponses[keyof RenameImportResponses];
 
 export type UploadMediaData = {
     body: Blob | File;
