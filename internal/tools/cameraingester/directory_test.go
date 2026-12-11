@@ -106,3 +106,42 @@ func TestFilesystemDirectoryMovesAnImportBetweenCameras(t *testing.T) {
 		t.Fatalf("moving an Import with no Media: %v", err)
 	}
 }
+
+func TestFilesystemDirectoryKeepsPartialUploadsApartFromCardFilesNamedPart(t *testing.T) {
+	root := t.TempDir()
+	dir, err := cameraingester.NewFilesystemDirectory(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := dir.WritePart(ctx, "i/x.part", 0, strings.NewReader("card-file")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := dir.Commit(ctx, "i/x.part"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dir.WritePart(ctx, "i/x", 0, strings.NewReader("partial")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(root, "i/x.part"))
+	if err != nil || string(got) != "card-file" {
+		t.Fatalf("card file = %q, err = %v", got, err)
+	}
+}
+
+func TestFilesystemDirectoryRemovingAnImportAlsoRemovesItsPartialUploads(t *testing.T) {
+	dir, err := cameraingester.NewFilesystemDirectory(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := dir.WritePart(ctx, "cam/stamp/A.MP4", 0, strings.NewReader("half")); err != nil {
+		t.Fatal(err)
+	}
+	if err := dir.RemoveAll(ctx, "cam/stamp"); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := dir.PartSize(ctx, "cam/stamp/A.MP4"); err != nil || n != 0 {
+		t.Fatalf("part size = %d, err = %v", n, err)
+	}
+}

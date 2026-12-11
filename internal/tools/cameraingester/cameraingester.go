@@ -223,7 +223,31 @@ func (t Tool) getImport(w http.ResponseWriter, r *http.Request) {
 	t.writeView(w, r, imp)
 }
 
+type completeRequest struct {
+	ExpectedMedia int `json:"expectedMedia"`
+	Ignored       []struct {
+		Path   string `json:"path"`
+		Reason string `json:"reason"`
+	} `json:"ignored"`
+}
+
 func (t Tool) completeImport(w http.ResponseWriter, r *http.Request) {
+	var req completeRequest
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid request", http.StatusBadRequest)
+			return
+		}
+	}
+	ignored := make([]IgnoredFile, 0, len(req.Ignored))
+	for _, f := range req.Ignored {
+		p, ok := cleanMediaPath(f.Path)
+		if !ok || !validIgnoreReason(f.Reason) {
+			http.Error(w, "invalid ignored file", http.StatusBadRequest)
+			return
+		}
+		ignored = append(ignored, IgnoredFile{Path: p, Reason: f.Reason})
+	}
 	id := r.PathValue("id")
 	imp, err := t.repo.Get(r.Context(), id)
 	if err != nil {
@@ -234,11 +258,37 @@ func (t Tool) completeImport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "import has unverified media", http.StatusConflict)
 		return
 	}
+	covered := coveredPaths(imp)
+	if covered == 0 {
+		http.Error(w, "import has no media", http.StatusConflict)
+		return
+	}
+	if covered < req.ExpectedMedia {
+		http.Error(w, "import is missing card files", http.StatusConflict)
+		return
+	}
+	for _, f := range ignored {
+		if err := t.repo.RecordIgnored(r.Context(), id, f); err != nil {
+			writeRepoError(w, r, "record ignored file", err)
+			return
+		}
+	}
 	if err := t.repo.Complete(r.Context(), id); err != nil {
 		writeRepoError(w, r, "complete import", err)
 		return
 	}
 	t.getImport(w, r)
+}
+
+func coveredPaths(imp Import) int {
+	seen := map[string]struct{}{}
+	for _, m := range imp.Media {
+		seen[m.Path] = struct{}{}
+	}
+	for _, f := range imp.Skipped {
+		seen[f.Path] = struct{}{}
+	}
+	return len(seen)
 }
 
 const hashHeader = "X-Content-SHA256"
@@ -274,10 +324,6 @@ func (t Tool) deleteImport(w http.ResponseWriter, r *http.Request) {
 		writeRepoError(w, r, "get import", err)
 		return
 	}
-	if imp.Status != StatusComplete {
-		http.Error(w, "import is still active", http.StatusConflict)
-		return
-	}
 	if err := t.dir.RemoveAll(r.Context(), imp.Directory); err != nil {
 		serverError(w, r, "remove media", err, "directory", imp.Directory)
 		return
@@ -296,8 +342,9 @@ type uploadResult struct {
 }
 
 type verifiedView struct {
-	Path string `json:"path"`
-	Size int64  `json:"size"`
+	Path       string `json:"path"`
+	Size       int64  `json:"size"`
+	ModifiedAt int64  `json:"modifiedAt"`
 }
 
 func (t Tool) listVerified(w http.ResponseWriter, r *http.Request) {
@@ -309,7 +356,7 @@ func (t Tool) listVerified(w http.ResponseWriter, r *http.Request) {
 	out := []verifiedView{}
 	for _, m := range imp.Media {
 		if m.Status == MediaVerified {
-			out = append(out, verifiedView{Path: m.Path, Size: m.Size})
+			out = append(out, verifiedView{Path: m.Path, Size: m.Size, ModifiedAt: m.ModifiedAt})
 		}
 	}
 	httpx.WriteJSON(w, out)
@@ -398,6 +445,10 @@ func (t Tool) uploadMedia(w http.ResponseWriter, r *http.Request) {
 	media := Media{Path: cardPath, Type: mediaType, Size: size, Status: MediaVerified, ModifiedAt: modifiedAt, Hash: serverHash}
 	if !strings.EqualFold(serverHash, browserHash) {
 		media.Status, media.Reason = MediaFailed, "hash mismatch"
+		if err := t.dir.RemoveAll(r.Context(), stored); err != nil {
+			serverError(w, r, "remove failed media", err, "path", cardPath)
+			return
+		}
 	}
 	if err := t.repo.RecordMedia(r.Context(), imp.ID, media); err != nil {
 		writeRepoError(w, r, "record media", err)
@@ -413,8 +464,6 @@ type checkRequest struct {
 	SHA256     string `json:"sha256"`
 }
 
-// checkMedia decides whether a card file needs uploading: a stored file with the same
-// path, size and modified time is only skipped once its content hash also matches.
 func (t Tool) checkMedia(w http.ResponseWriter, r *http.Request) {
 	var req checkRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {

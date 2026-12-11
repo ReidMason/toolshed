@@ -297,6 +297,7 @@ func TestSecondImportIsRefusedWhileOneIsActive(t *testing.T) {
 		t.Fatalf("status = %d body = %q", resp.StatusCode, body)
 	}
 
+	uploadMedia(t, srv, first.ID, "DCIM/A.ARW", "1")
 	completeImport(t, srv, first.ID)
 	if resp, _ := startImportWithCardSize(t, srv, 0); resp.StatusCode != http.StatusCreated {
 		t.Fatalf("after complete status = %d", resp.StatusCode)
@@ -431,18 +432,41 @@ func TestDeletingACompleteImportRemovesItsRecordAndStoredMedia(t *testing.T) {
 	}
 }
 
-func TestDeletingAnActiveImportIsRefused(t *testing.T) {
+func TestAbandoningAnIncompleteImportDeletesItAndUnblocksNewImports(t *testing.T) {
 	srv, dir := newIngesterServer(t)
 	imp := startImport(t, srv)
 	uploadMedia(t, srv, imp.ID, "DCIM/A.ARW", "1")
+	uploadChunk(t, srv, imp.ID, "DCIM/B.ARW", 0, "half", "", true)
 
-	if resp, _ := sendIngester(t, srv, http.MethodDelete, "/api/camera-ingester/imports/"+imp.ID, ""); resp.StatusCode != http.StatusConflict {
+	if resp, _ := sendIngester(t, srv, http.MethodDelete, "/api/camera-ingester/imports/"+imp.ID, ""); resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
-	if len(dir.Paths()) != 1 {
-		t.Fatalf("stored %v", dir.Paths())
+	if paths := dir.Paths(); len(paths) != 0 {
+		t.Fatalf("stored %v", paths)
 	}
-	if got := getImport(t, srv, imp.ID); got.ID != imp.ID {
-		t.Fatalf("import gone: %+v", got)
+	if resp, _ := get(t, srv, "/api/camera-ingester/imports/"+imp.ID); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("detail status = %d", resp.StatusCode)
+	}
+	startImport(t, srv)
+}
+
+func TestUnknownExtensionWithAnUnlistedMimeTypeIsIgnored(t *testing.T) {
+	srv, dir := newIngesterServer(t)
+	imp := startImport(t, srv)
+
+	req, _ := http.NewRequest(http.MethodPut, srv.URL+"/api/camera-ingester/imports/"+imp.ID+"/media?path=PRIVATE/CLIP/C0001.MKV", bytes.NewReader([]byte("v")))
+	req.Header.Set("Content-Type", "video/x-matroska")
+	req.Header.Set("X-Content-SHA256", sha("v"))
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	if paths := dir.Paths(); len(paths) != 0 {
+		t.Fatalf("stored %v", paths)
+	}
+	if got := getImport(t, srv, imp.ID); got.Ignored["unsupported"] != 1 {
+		t.Fatalf("ignored = %v", got.Ignored)
 	}
 }

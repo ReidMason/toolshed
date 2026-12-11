@@ -83,7 +83,6 @@ func relabel(t *testing.T, srv *httptest.Server, importID string, cameraID *stri
 	return resp, imp
 }
 
-// exifTIFF builds a minimal little-endian TIFF whose Exif IFD holds BodySerialNumber.
 func exifTIFF(serial string) []byte {
 	le := binary.LittleEndian
 	var b bytes.Buffer
@@ -175,6 +174,7 @@ func TestCamerasWithTheSameNameGetSeparateDirectories(t *testing.T) {
 	a := createCamera(t, srv, "A7")
 	b := createCamera(t, srv, "A7")
 	_, ia := startImportWith(t, srv, map[string]string{"cameraId": a.ID})
+	uploadMedia(t, srv, ia.ID, "DCIM/A.JPG", "1")
 	completeImport(t, srv, ia.ID)
 	_, ib := startImportWith(t, srv, map[string]string{"cameraId": b.ID})
 	if strings.SplitN(ia.Directory, "/", 2)[0] == strings.SplitN(ib.Directory, "/", 2)[0] {
@@ -273,6 +273,7 @@ func TestSerialMatchWinsOverLayoutMatch(t *testing.T) {
 	byLayout := createCamera(t, srv, "Old")
 	bySerial := createCamera(t, srv, "New")
 	_, first := startImportWith(t, srv, map[string]string{"cameraId": byLayout.ID, "layoutSignature": "L"})
+	uploadMedia(t, srv, first.ID, "DCIM/A.JPG", "1")
 	completeImport(t, srv, first.ID)
 	_, imp := startImportWith(t, srv, map[string]string{"cameraId": bySerial.ID})
 	uploadMedia(t, srv, imp.ID, "DCIM/A.JPG", string(exifJPEG("SN-7")))
@@ -321,6 +322,7 @@ func TestRelabellingRejectsUnknownImportsUnknownCamerasAndImportsInProgress(t *t
 	if resp, _ := relabel(t, srv, imp.ID, &cam.ID); resp.StatusCode != http.StatusConflict {
 		t.Fatalf("in progress status = %d", resp.StatusCode)
 	}
+	uploadMedia(t, srv, imp.ID, "DCIM/A.JPG", "1")
 	completeImport(t, srv, imp.ID)
 	unknown := "nope"
 	if resp, _ := relabel(t, srv, imp.ID, &unknown); resp.StatusCode != http.StatusBadRequest {

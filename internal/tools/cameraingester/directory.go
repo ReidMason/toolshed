@@ -34,16 +34,22 @@ func NewFilesystemDirectory(dir string) (FilesystemDirectory, error) {
 }
 
 func (d FilesystemDirectory) RemoveAll(_ context.Context, dir string) error {
+	if err := d.root.RemoveAll(partPath(dir)); err != nil {
+		return err
+	}
 	return d.root.RemoveAll(dir)
 }
 
-const partSuffix = ".part"
+// Partial uploads live under a root folder no Camera directory can be named, so no card file path can collide.
+const partsRoot = ".parts"
+
+func partPath(p string) string { return partsRoot + "/" + p }
 
 func (d FilesystemDirectory) WritePart(_ context.Context, p string, offset int64, r io.Reader) (int64, error) {
-	part := p + partSuffix
+	part := partPath(p)
 	flags := os.O_WRONLY | os.O_CREATE
 	if offset == 0 {
-		if err := d.root.MkdirAll(path.Dir(p), 0o755); err != nil {
+		if err := d.root.MkdirAll(path.Dir(part), 0o755); err != nil {
 			return 0, err
 		}
 		flags |= os.O_TRUNC
@@ -77,7 +83,7 @@ func (d FilesystemDirectory) WritePart(_ context.Context, p string, offset int64
 }
 
 func (d FilesystemDirectory) PartSize(_ context.Context, p string) (int64, error) {
-	info, err := d.root.Stat(p + partSuffix)
+	info, err := d.root.Stat(partPath(p))
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
@@ -88,8 +94,10 @@ func (d FilesystemDirectory) PartSize(_ context.Context, p string) (int64, error
 }
 
 func (d FilesystemDirectory) Commit(_ context.Context, p string) (int64, string, error) {
-	part := p + partSuffix
-	if err := d.root.Rename(part, p); err != nil {
+	if err := d.root.MkdirAll(path.Dir(p), 0o755); err != nil {
+		return 0, "", err
+	}
+	if err := d.root.Rename(partPath(p), p); err != nil {
 		return 0, "", err
 	}
 	f, err := d.root.Open(p)

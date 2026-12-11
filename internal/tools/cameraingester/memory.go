@@ -72,19 +72,18 @@ func (d *MemoryDirectory) RemoveAll(_ context.Context, dir string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for p := range d.files {
-		if strings.HasPrefix(p, dir+"/") {
+		if p == dir || strings.HasPrefix(p, dir+"/") {
 			delete(d.files, p)
 		}
 	}
 	for p := range d.parts {
-		if strings.HasPrefix(p, dir+"/") {
+		if p == dir || strings.HasPrefix(p, dir+"/") {
 			delete(d.parts, p)
 		}
 	}
 	return nil
 }
 
-// SetFreeSpace sets the bytes FreeSpace reports; it is unlimited by default.
 func (d *MemoryDirectory) SetFreeSpace(n int64) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -97,7 +96,6 @@ func (d *MemoryDirectory) FreeSpace(context.Context) (int64, error) {
 	return d.free, nil
 }
 
-// Content returns the bytes stored at path.
 func (d *MemoryDirectory) Content(path string) ([]byte, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -105,7 +103,6 @@ func (d *MemoryDirectory) Content(path string) ([]byte, bool) {
 	return data, ok
 }
 
-// Paths lists every stored path in sorted order.
 func (d *MemoryDirectory) Paths() []string {
 	d.mu.Lock()
 	defer d.mu.Unlock()

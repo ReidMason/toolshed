@@ -52,10 +52,14 @@ async function expectInsideViewport(page: Page, target: Locator) {
   expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
 }
 
-async function expectFits(page: Page, within?: Locator) {
-  await page.waitForLoadState("networkidle");
+async function expectNoPageOverflow(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow, "page horizontal overflow in px").toBeLessThanOrEqual(0);
+}
+
+async function expectFits(page: Page, within?: Locator) {
+  await page.waitForLoadState("networkidle");
+  await expectNoPageOverflow(page);
   if (within) {
     const inner = await within.evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(inner, "container horizontal overflow in px").toBeLessThanOrEqual(0);
@@ -204,9 +208,8 @@ for (const width of widths) {
 
       await expect(page.getByRole("progressbar", { name: "Import progress" })).toBeVisible();
       await expect(page.getByRole("progressbar", { name: "Current file progress" })).toBeVisible();
-      await expect(page.getByText("0 of 1 files")).toBeVisible();
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      expect(overflow, "page horizontal overflow in px").toBeLessThanOrEqual(0);
+      await expect(page.getByText("0 of 1 Media")).toBeVisible();
+      await expectNoPageOverflow(page);
 
       release();
       await expect(page.getByRole("progressbar", { name: "Import progress" })).toBeHidden();

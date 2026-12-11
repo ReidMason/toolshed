@@ -1,6 +1,7 @@
 import { checkMedia, completeImport, getMediaOffset, listImports, listVerifiedMedia, startImport } from "@/api/sdk.gen";
 import type { CardFile } from "@/tools/camera-ingester/lib/cardFiles";
 import { sha256Hex } from "@/tools/camera-ingester/lib/hashFile";
+import type { IgnoredCardFile } from "@/tools/camera-ingester/lib/classify";
 import { pendingFiles } from "@/tools/camera-ingester/lib/resumePlan";
 
 type ChunkResponse = { status: number; body: string };
@@ -88,13 +89,9 @@ async function uploadFile(id: string, { file, path }: CardFile, hash: () => Prom
   }
 }
 
-export interface ImportLabel {
-  cameraId?: string;
-  layoutSignature?: string;
-}
-
 export async function uploadCard(
   files: CardFile[],
+  ignored: IgnoredCardFile[],
   label: ImportLabel,
   onProgress: (index: number, loaded: number) => void,
   { importAnyway = false }: { importAnyway?: boolean } = {},
@@ -119,6 +116,6 @@ export async function uploadCard(
     if ((await uploadFile(id, card, hash, (loaded) => onProgress(index, loaded))) === "failed") failed.push(path);
     onProgress(index, file.size);
   }
-  if (failed.length === 0) await completeImport({ path: { id }, throwOnError: true });
+  if (failed.length === 0) await completeImport({ path: { id }, body: { expectedMedia: files.length, ignored }, throwOnError: true });
   return { id, failed, skipped };
 }

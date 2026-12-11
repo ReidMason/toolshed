@@ -5,7 +5,7 @@ A self-hosted web app that collects small utilities too minor to be standalone a
 ## Language
 
 **Tool**:
-A self-contained utility offered by Toolshed, such as the Percentage Calculator or Files. Each Tool has its own page and appears in the navigation and on the home page.
+A self-contained utility offered by Toolshed, such as the Percentage Calculator, Files or Camera Ingester. Each Tool has its own page and appears in the navigation and on the home page.
 _Avoid_: Plugin, module, app, widget
 
 **Bundle**:
@@ -31,3 +31,11 @@ _Avoid_: Device, source
 **Media**:
 A single photo or video taken from a card and stored in an Import. Distinct from a File, which belongs to a Bundle.
 _Avoid_: Asset, clip, picture
+
+**Ignored file**:
+A card file in an Import that is not Media (a thumbnail, a `SUB` proxy or an unsupported type). It is never stored and is only counted in the Import summary.
+_Avoid_: Skipped, rejected
+
+**Already stored**:
+A card file that was left out of an Import because an identical file is stored by an earlier Import. It is listed in the Import summary.
+_Avoid_: Duplicate, skipped

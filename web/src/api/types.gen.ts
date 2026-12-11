@@ -128,6 +128,24 @@ export type UploadResult = {
 export type VerifiedMedia = {
     path: string;
     size: number;
+    /**
+     * The card file's modified time in Unix milliseconds, 0 if unknown
+     */
+    modifiedAt: number;
+};
+
+export type CompleteImport = {
+    /**
+     * Supported card files the client found; completion is refused if verified plus already-stored files are fewer
+     */
+    expectedMedia?: number;
+    /**
+     * Card files the client skipped as not Media, recorded for the summary
+     */
+    ignored?: Array<{
+        path: string;
+        reason: 'unsupported' | 'thumbnail' | 'proxy';
+    }>;
 };
 
 export type Health = {
@@ -333,10 +351,6 @@ export type DeleteImportErrors = {
      * No such Import
      */
     404: unknown;
-    /**
-     * The Import is still active
-     */
-    409: unknown;
 };
 
 export type DeleteImportResponses = {
@@ -594,7 +608,7 @@ export type CheckMediaResponses = {
 export type CheckMediaResponse = CheckMediaResponses[keyof CheckMediaResponses];
 
 export type CompleteImportData = {
-    body?: never;
+    body?: CompleteImport;
     path: {
         id: string;
     };
@@ -604,11 +618,15 @@ export type CompleteImportData = {
 
 export type CompleteImportErrors = {
     /**
+     * An ignored file had an invalid path or reason
+     */
+    400: unknown;
+    /**
      * No such Import
      */
     404: unknown;
     /**
-     * Some Media is not verified
+     * Some Media is not verified, the Import has no Media, or fewer files are covered than expected
      */
     409: unknown;
 };

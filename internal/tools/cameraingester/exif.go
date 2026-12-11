@@ -13,7 +13,6 @@ const (
 	exifHeadMaxSize = 1 << 20
 )
 
-// bodySerial extracts the camera body serial number from the head of a JPEG or TIFF-based raw file.
 func bodySerial(head []byte) (string, bool) {
 	tiff, ok := tiffBlock(head)
 	if !ok || len(tiff) < 8 {

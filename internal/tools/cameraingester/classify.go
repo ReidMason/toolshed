@@ -12,6 +12,10 @@ const (
 	reasonProxy       = "proxy"
 )
 
+func validIgnoreReason(r string) bool {
+	return r == reasonUnsupported || r == reasonThumbnail || r == reasonProxy
+}
+
 var typeByExtension = map[string]string{
 	".arw": "raw", ".srf": "raw", ".sr2": "raw",
 	".jpg": "jpeg", ".jpeg": "jpeg",
@@ -30,7 +34,6 @@ var typeByMime = map[string]string{
 	"application/xml": "xml",
 }
 
-// classify returns the Media type of a card file, or an ignore reason when it is not Media.
 func classify(filePath, contentType string) (mediaType, ignoreReason string) {
 	for _, seg := range strings.Split(filePath, "/") {
 		switch strings.ToUpper(seg) {
@@ -47,18 +50,10 @@ func classify(filePath, contentType string) (mediaType, ignoreReason string) {
 		if t, ok := typeByMime[mt]; ok {
 			return t, ""
 		}
-		switch {
-		case strings.HasPrefix(mt, "image/"):
-			return "image", ""
-		case strings.HasPrefix(mt, "video/"):
-			return "video", ""
-		}
 	}
 	return "", reasonUnsupported
 }
 
-// cleanMediaPath returns the normalised card-relative path, or false if it is
-// empty, absolute, escapes upward or has empty segments.
 func cleanMediaPath(p string) (string, bool) {
 	if p == "" || strings.ContainsAny(p, "\\\x00") {
 		return "", false

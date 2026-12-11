@@ -7,6 +7,7 @@ import { createCamera, identifyCamera, listImports } from "@/api/sdk.gen";
 import { CameraSelect, CamerasPanel, newCamera, unlabelled, useCameras } from "@/tools/camera-ingester/CamerasPanel";
 import { ImportStats, ImportSummary, StatusBadge } from "@/tools/camera-ingester/ImportSummary";
 import { type CardFile, type DropEntry, collectDropped, pickedCardFiles } from "@/tools/camera-ingester/lib/cardFiles";
+import { splitCard } from "@/tools/camera-ingester/lib/classify";
 import { exifHeadBytes, firstPhoto, layoutSignature } from "@/tools/camera-ingester/lib/cameras";
 import { type FileProgress, filePercent, overallPercent } from "@/tools/camera-ingester/lib/progress";
 import { camerasKey, importsKey } from "@/tools/camera-ingester/lib/queryKeys";
@@ -33,7 +34,7 @@ function UploadProgress({ upload }: { upload: Upload }) {
       <div className="flex flex-col gap-1">
         <ProgressBar label="Import progress" percent={overallPercent(files)} />
         <p className="text-sm tabular-nums text-slate-400">
-          {finished} of {files.length} files · {overallPercent(files)}%
+          {finished} of {files.length} Media · {overallPercent(files)}%
         </p>
       </div>
       <div className="flex min-w-0 flex-col gap-1">
@@ -92,6 +93,9 @@ function CardPicker() {
   const [progress, setProgress] = useState<Upload | null>(null);
   const [staged, setStaged] = useState<StagedCard | null>(null);
   const { data: cameras = [] } = useCameras();
+  const stagedSplit = staged ? splitCard(staged.files) : null;
+  const stagedMedia = stagedSplit?.media.length ?? 0;
+  const stagedIgnored = stagedSplit?.ignored.length ?? 0;
 
   const run = useMutation({
     mutationFn: async (card: StagedCard) => {
@@ -100,13 +104,14 @@ function CardPicker() {
         const { data } = await createCamera({ body: { name: card.newName }, throwOnError: true });
         cameraId = data.id;
       }
-      const files = card.files;
+      const { media: files, ignored } = splitCard(card.files);
       const sizes = files.map(({ file }) => ({ size: file.size, loaded: 0 }));
       const paths = files.map(({ path }) => path);
       setProgress({ paths, files: sizes, current: 0 });
       const label = { cameraId: cameraId || undefined, layoutSignature: card.signature };
       return uploadCard(
         files,
+        ignored,
         label,
         (index, loaded) => {
           sizes[index] = { ...sizes[index], loaded };
@@ -176,7 +181,7 @@ function CardPicker() {
           disabled={run.isPending}
           onChange={(event) => setImportAnyway(event.target.checked)}
         />
-        Import anyway (re-import files already stored)
+        Import anyway (re-import Media already stored)
       </label>
       <input
         ref={input}
@@ -191,8 +196,8 @@ function CardPicker() {
       {interrupted && !run.isPending && (
         <p role="status" className="text-amber-300">
           An Import is incomplete
-          {interrupted.failedCount > 0 ? ` with ${interrupted.failedCount} failed files` : ""}. Choose the same card
-          folder again to resume it; its Camera is kept and verified files are skipped; failed files are retried.
+          {interrupted.failedCount > 0 ? ` with ${interrupted.failedCount} failed Media` : ""}. Choose the same card
+          folder again to resume it; its Camera is kept and verified Media is skipped; failed Media is retried.
         </p>
       )}
       {staged && !run.isPending && (
@@ -203,7 +208,10 @@ function CardPicker() {
             run.mutate(staged);
           }}
         >
-          <p className="text-sm text-slate-400">{staged.files.length} files found on the card.</p>
+          <p className="text-sm text-slate-400">
+            {stagedMedia} Media found on the card
+            {stagedIgnored > 0 ? `, ${stagedIgnored} ignored files (thumbnails, proxies, unsupported)` : ""}.
+          </p>
           <label htmlFor="import-camera" className="text-sm text-slate-300">
             Camera
           </label>
@@ -226,7 +234,7 @@ function CardPicker() {
           <div className="flex gap-2">
             <button
               type="submit"
-              disabled={staged.cameraId === newCamera && !staged.newName.trim()}
+              disabled={stagedMedia === 0 || (staged.cameraId === newCamera && !staged.newName.trim())}
               className="min-h-11 rounded-md bg-sky-600 px-5 font-medium text-white hover:bg-sky-500 disabled:opacity-50"
             >
               Import
@@ -245,7 +253,7 @@ function CardPicker() {
       {run.error instanceof ImportRefusedError && <p className="text-red-400">{run.error.message}</p>}
       {run.data && run.data.failed.length > 0 && (
         <p className="text-red-400">
-          {run.data.failed.length} files failed verification, so the Import is incomplete. Choose the card folder again to retry them. Do not format the card.
+          {run.data.failed.length} Media failed verification, so the Import is incomplete. Choose the card folder again to retry them. Do not format the card.
         </p>
       )}
       {run.data && <CompletedSummary id={run.data.id} />}

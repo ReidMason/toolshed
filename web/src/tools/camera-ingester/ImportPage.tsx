@@ -50,7 +50,9 @@ export function ImportPage() {
       </div>
       {data.status === "complete" && (
         <p role="status" className="rounded-lg border border-emerald-800 bg-emerald-900/30 px-4 py-3 text-emerald-300">
-          Every Media is verified. It is safe to format the card.
+          {data.mediaCount === 0
+            ? `No new Media was imported: all ${data.skippedCount} Media on the card is already stored from earlier Imports. It is safe to format the card.`
+            : "Every Media is verified. It is safe to format the card."}
         </p>
       )}
       <ManageImport imp={data} />
