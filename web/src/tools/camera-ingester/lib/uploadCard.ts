@@ -19,6 +19,11 @@ function putChunk(url: string, chunk: Blob, headers: Record<string, string>, onL
 
 export class ImportRefusedError extends Error {}
 
+export interface ImportLabel {
+  cameraId?: string;
+  layoutSignature?: string;
+}
+
 export type UploadOutcome = { id: string; failed: string[]; skipped: number };
 
 const CHUNK_SIZE = 8 * 1024 * 1024;
@@ -26,7 +31,7 @@ const MAX_ATTEMPTS = 5;
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function openImport(files: CardFile[]): Promise<{ id: string; todo: Set<CardFile> }> {
+async function openImport(files: CardFile[], label: ImportLabel): Promise<{ id: string; todo: Set<CardFile> }> {
   const { data: imports } = await listImports({ throwOnError: true });
   const interrupted = imports.find((imp) => imp.status === "importing");
   if (interrupted) {
@@ -34,7 +39,7 @@ async function openImport(files: CardFile[]): Promise<{ id: string; todo: Set<Ca
     return { id: interrupted.id, todo: new Set(pendingFiles(files, verified)) };
   }
   const cardSize = files.reduce((total, { file }) => total + file.size, 0);
-  const { data: started, error } = await startImport({ body: { cardSize } });
+  const { data: started, error } = await startImport({ body: { ...label, cardSize } });
   if (!started) throw new ImportRefusedError(typeof error === "string" && error ? error : "Could not start the Import.");
   return { id: started.id, todo: new Set(files) };
 }
@@ -83,12 +88,18 @@ async function uploadFile(id: string, { file, path }: CardFile, hash: () => Prom
   }
 }
 
+export interface ImportLabel {
+  cameraId?: string;
+  layoutSignature?: string;
+}
+
 export async function uploadCard(
   files: CardFile[],
+  label: ImportLabel,
   onProgress: (index: number, loaded: number) => void,
   { importAnyway = false }: { importAnyway?: boolean } = {},
 ): Promise<UploadOutcome> {
-  const { id, todo } = await openImport(files);
+  const { id, todo } = await openImport(files, label);
   const failed: string[] = [];
   let skipped = 0;
   for (const [index, card] of files.entries()) {

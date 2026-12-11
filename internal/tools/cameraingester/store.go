@@ -10,6 +10,9 @@ import (
 // ErrImportNotFound is returned when no Import has the requested id.
 var ErrImportNotFound = errors.New("import not found")
 
+// ErrCameraNotFound is returned when no Camera has the requested id.
+var ErrCameraNotFound = errors.New("camera not found")
+
 // ErrOffsetMismatch is returned when a chunk does not start where the received bytes end.
 var ErrOffsetMismatch = errors.New("offset does not match received bytes")
 
@@ -23,6 +26,8 @@ type MediaDirectory interface {
 	PartSize(ctx context.Context, path string) (int64, error)
 	// Commit finishes the unfinished file at path and returns its size and hex SHA-256 as stored.
 	Commit(ctx context.Context, path string) (size int64, sha256Hex string, err error)
+	// Move renames the directory from to to, creating to's parents; a missing from is not an error.
+	Move(ctx context.Context, from, to string) error
 	// RemoveAll deletes every stored path under dir; a missing dir is not an error.
 	RemoveAll(ctx context.Context, dir string) error
 	// FreeSpace returns the bytes available for new Media.
@@ -44,6 +49,21 @@ type Repository interface {
 	RecordSkipped(ctx context.Context, id string, f SkippedFile) error
 	// Complete marks the Import complete; it returns ErrImportNotFound when the id is unknown.
 	Complete(ctx context.Context, id string) error
+	// SetImportCamera relabels the Import with the Camera (empty for unlabelled) and moves it to directory.
+	SetImportCamera(ctx context.Context, id, cameraID, directory string) error
+
+	CreateCamera(ctx context.Context, c Camera) error
+	// ListCameras returns Cameras in creation order.
+	ListCameras(ctx context.Context) ([]Camera, error)
+	// GetCamera returns ErrCameraNotFound when the id is unknown.
+	GetCamera(ctx context.Context, id string) (Camera, error)
+	// RenameCamera returns ErrCameraNotFound when the id is unknown.
+	RenameCamera(ctx context.Context, id, name string) error
+	// AddCameraSerial attaches a body serial, ignoring duplicates; it returns ErrCameraNotFound when the id is unknown.
+	AddCameraSerial(ctx context.Context, id, serial string) error
+	// AddCameraLayout attaches a card layout signature, ignoring duplicates; it returns ErrCameraNotFound when the id is unknown.
+	AddCameraLayout(ctx context.Context, id, signature string) error
+
 	// Rename sets the Import's name; it returns ErrImportNotFound when the id is unknown.
 	Rename(ctx context.Context, id, name string) error
 	// Delete removes the Import and its records; it returns ErrImportNotFound when the id is unknown.
@@ -63,6 +83,7 @@ type Import struct {
 	ID        string
 	Name      string
 	Directory string
+	CameraID  string
 	Status    Status
 	CreatedAt time.Time
 	Media     []Media
@@ -102,4 +123,13 @@ type IgnoredFile struct {
 type SkippedFile struct {
 	Path string
 	Size int64
+}
+
+// Camera is a named Sony camera body, recognised by its serials or card layout signatures.
+type Camera struct {
+	ID        string
+	Name      string
+	Directory string
+	Serials   []string
+	Layouts   []string
 }

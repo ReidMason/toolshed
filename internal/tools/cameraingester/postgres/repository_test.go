@@ -30,7 +30,7 @@ func openRepo(t *testing.T) *postgres.Repository {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	if _, err := pool.Exec(ctx, "TRUNCATE camera_ingester_imports CASCADE"); err != nil {
+	if _, err := pool.Exec(ctx, "TRUNCATE camera_ingester_imports, camera_ingester_cameras CASCADE"); err != nil {
 		t.Fatal(err)
 	}
 	return repo
@@ -110,6 +110,59 @@ func TestUnknownImportIsNotFound(t *testing.T) {
 	}
 	if err := repo.RecordIgnored(ctx, "nope", cameraingester.IgnoredFile{Path: "a", Reason: "x"}); !errors.Is(err, cameraingester.ErrImportNotFound) {
 		t.Fatalf("record ignored err = %v", err)
+	}
+}
+
+func TestCamerasRoundTripAndLearnSerialsAndLayoutsOnce(t *testing.T) {
+	repo := openRepo(t)
+	ctx := context.Background()
+	if err := repo.CreateCamera(ctx, cameraingester.Camera{ID: "c1", Name: "A7 IV", Directory: "a7-iv"}); err != nil {
+		t.Fatal(err)
+	}
+	_ = repo.AddCameraSerial(ctx, "c1", "SN-1")
+	_ = repo.AddCameraSerial(ctx, "c1", "SN-1")
+	_ = repo.AddCameraLayout(ctx, "c1", "L")
+	_ = repo.AddCameraLayout(ctx, "c1", "L")
+	if err := repo.RenameCamera(ctx, "c1", "Studio"); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := repo.GetCamera(ctx, "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "Studio" || got.Directory != "a7-iv" || len(got.Serials) != 1 || got.Serials[0] != "SN-1" || len(got.Layouts) != 1 {
+		t.Fatalf("camera = %+v", got)
+	}
+	if list, err := repo.ListCameras(ctx); err != nil || len(list) != 1 {
+		t.Fatalf("list = %+v, err = %v", list, err)
+	}
+	if _, err := repo.GetCamera(ctx, "nope"); !errors.Is(err, cameraingester.ErrCameraNotFound) {
+		t.Fatalf("get err = %v", err)
+	}
+	if err := repo.AddCameraSerial(ctx, "nope", "x"); !errors.Is(err, cameraingester.ErrCameraNotFound) {
+		t.Fatalf("add serial err = %v", err)
+	}
+}
+
+func TestImportCameraCanBeRelabelled(t *testing.T) {
+	repo := openRepo(t)
+	ctx := context.Background()
+	_ = repo.CreateCamera(ctx, cameraingester.Camera{ID: "c1", Name: "A7", Directory: "a7"})
+	imp := newImport("i1", time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
+	imp.CameraID = "c1"
+	if err := repo.Create(ctx, imp); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SetImportCamera(ctx, "i1", "", "unlabelled/i1"); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := repo.Get(ctx, "i1")
+	if got.CameraID != "" || got.Directory != "unlabelled/i1" {
+		t.Fatalf("import = %+v", got)
+	}
+	if err := repo.SetImportCamera(ctx, "nope", "", "x"); !errors.Is(err, cameraingester.ErrImportNotFound) {
+		t.Fatalf("err = %v", err)
 	}
 }
 

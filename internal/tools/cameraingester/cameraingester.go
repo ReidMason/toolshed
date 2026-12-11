@@ -49,11 +49,16 @@ func (Tool) ID() string { return "camera-ingester" }
 
 // Register adds the tool's routes to its own mux.
 func (t Tool) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /cameras", t.listCameras)
+	mux.HandleFunc("POST /cameras", t.createCamera)
+	mux.HandleFunc("PATCH /cameras/{id}", t.renameCamera)
+	mux.HandleFunc("POST /cameras/identify", t.identifyCamera)
 	mux.HandleFunc("POST /imports", t.startImport)
 	mux.HandleFunc("GET /imports", t.listImports)
 	mux.HandleFunc("GET /imports/{id}", t.getImport)
 	mux.HandleFunc("POST /imports/{id}/media/check", t.checkMedia)
 	mux.HandleFunc("PATCH /imports/{id}", t.renameImport)
+	mux.HandleFunc("PUT /imports/{id}/camera", t.relabelImport)
 	mux.HandleFunc("DELETE /imports/{id}", t.deleteImport)
 	mux.HandleFunc("PUT /imports/{id}/media", t.uploadMedia)
 	mux.HandleFunc("GET /imports/{id}/media", t.listVerified)
@@ -66,6 +71,8 @@ type importView struct {
 	Name         string         `json:"name"`
 	Status       Status         `json:"status"`
 	Directory    string         `json:"directory"`
+	CameraID     *string        `json:"cameraId"`
+	CameraName   *string        `json:"cameraName"`
 	CreatedAt    time.Time      `json:"createdAt"`
 	MediaCount   int            `json:"mediaCount"`
 	TotalSize    int64          `json:"totalSize"`
@@ -87,11 +94,14 @@ type failedView struct {
 	Reason string `json:"reason"`
 }
 
-func viewOf(imp Import) importView {
+func viewOf(imp Import, cameras []Camera) importView {
 	v := importView{
 		ID: imp.ID, Name: imp.Name, Status: imp.Status, Directory: imp.Directory, CreatedAt: imp.CreatedAt,
 		ByType: map[string]int{}, Ignored: map[string]int{}, Failed: []failedView{},
 		Skipped: []skippedView{},
+	}
+	if i := slices.IndexFunc(cameras, func(c Camera) bool { return c.ID == imp.CameraID }); i >= 0 {
+		v.CameraID, v.CameraName = &cameras[i].ID, &cameras[i].Name
 	}
 	for _, m := range imp.Media {
 		if m.Status == MediaFailed {
@@ -114,7 +124,9 @@ func viewOf(imp Import) importView {
 }
 
 type startRequest struct {
-	CardSize int64 `json:"cardSize"`
+	CardSize        int64  `json:"cardSize"`
+	CameraID        string `json:"cameraId"`
+	LayoutSignature string `json:"layoutSignature"`
 }
 
 func (t Tool) startImport(w http.ResponseWriter, r *http.Request) {
@@ -146,12 +158,23 @@ func (t Tool) startImport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Not enough free space for this card. Free up space on the server and try again.", http.StatusInsufficientStorage)
 		return
 	}
+	cameraDir, ok := t.cameraDirectory(w, r, req.CameraID)
+	if !ok {
+		return
+	}
+	if req.CameraID != "" && req.LayoutSignature != "" {
+		if err := t.repo.AddCameraLayout(r.Context(), req.CameraID, req.LayoutSignature); err != nil {
+			writeRepoError(w, r, "learn camera layout", err)
+			return
+		}
+	}
 	now := t.now().UTC()
 	stamp := now.Format("20060102-150405")
 	imp := Import{
 		ID:        newID(),
 		Name:      stamp,
-		Directory: "unlabelled/" + stamp,
+		Directory: cameraDir + "/" + stamp,
+		CameraID:  req.CameraID,
 		Status:    StatusImporting,
 		CreatedAt: now,
 	}
@@ -161,7 +184,16 @@ func (t Tool) startImport(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	httpx.WriteJSON(w, viewOf(imp))
+	t.writeView(w, r, imp)
+}
+
+func (t Tool) writeView(w http.ResponseWriter, r *http.Request, imp Import) {
+	cameras, err := t.repo.ListCameras(r.Context())
+	if err != nil {
+		serverError(w, r, "list cameras", err)
+		return
+	}
+	httpx.WriteJSON(w, viewOf(imp, cameras))
 }
 
 func (t Tool) listImports(w http.ResponseWriter, r *http.Request) {
@@ -170,9 +202,14 @@ func (t Tool) listImports(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, "list imports", err)
 		return
 	}
+	cameras, err := t.repo.ListCameras(r.Context())
+	if err != nil {
+		serverError(w, r, "list cameras", err)
+		return
+	}
 	views := make([]importView, 0, len(imports))
 	for _, imp := range imports {
-		views = append(views, viewOf(imp))
+		views = append(views, viewOf(imp, cameras))
 	}
 	httpx.WriteJSON(w, views)
 }
@@ -183,7 +220,7 @@ func (t Tool) getImport(w http.ResponseWriter, r *http.Request) {
 		writeRepoError(w, r, "get import", err)
 		return
 	}
-	httpx.WriteJSON(w, viewOf(imp))
+	t.writeView(w, r, imp)
 }
 
 func (t Tool) completeImport(w http.ResponseWriter, r *http.Request) {
@@ -330,7 +367,13 @@ func (t Tool) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	stored := imp.Directory + "/" + cardPath
-	received, err := t.dir.WritePart(r.Context(), stored, offset, r.Body)
+	body := r.Body
+	var head *headCapture
+	if offset == 0 && t.wantsSerial(r, imp, mediaType) {
+		head = &headCapture{}
+		body = readCloser{io.TeeReader(r.Body, head), r.Body}
+	}
+	received, err := t.dir.WritePart(r.Context(), stored, offset, body)
 	if errors.Is(err, ErrOffsetMismatch) {
 		http.Error(w, "offset does not match the bytes received", http.StatusConflict)
 		return
@@ -338,6 +381,9 @@ func (t Tool) uploadMedia(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		serverError(w, r, "store media", err, "path", cardPath)
 		return
+	}
+	if head != nil {
+		t.learnSerial(r, imp, head.buf.Bytes())
 	}
 	if more {
 		httpx.WriteJSON(w, uploadResult{Outcome: "partial", Offset: received})
@@ -427,7 +473,7 @@ func serverError(w http.ResponseWriter, r *http.Request, op string, err error, a
 }
 
 func writeRepoError(w http.ResponseWriter, r *http.Request, op string, err error) {
-	if errors.Is(err, ErrImportNotFound) {
+	if errors.Is(err, ErrImportNotFound) || errors.Is(err, ErrCameraNotFound) {
 		http.NotFound(w, r)
 		return
 	}
@@ -438,4 +484,9 @@ func newID() string {
 	var b [12]byte
 	_, _ = cryptorand.Read(b[:])
 	return hex.EncodeToString(b[:])
+}
+
+type readCloser struct {
+	io.Reader
+	io.Closer
 }

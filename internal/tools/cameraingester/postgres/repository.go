@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"sort"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -104,8 +105,8 @@ func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 // Create stores the Import.
 func (r *Repository) Create(ctx context.Context, imp cameraingester.Import) error {
 	_, err := r.pool.Exec(ctx,
-		"INSERT INTO camera_ingester_imports (id, name, directory, status, created_at) VALUES ($1, $2, $3, $4, $5)",
-		imp.ID, imp.Name, imp.Directory, string(imp.Status), imp.CreatedAt)
+		"INSERT INTO camera_ingester_imports (id, name, directory, status, created_at, camera_id) VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''))",
+		imp.ID, imp.Name, imp.Directory, string(imp.Status), imp.CreatedAt, imp.CameraID)
 	return err
 }
 
@@ -128,7 +129,7 @@ func (r *Repository) List(ctx context.Context) ([]cameraingester.Import, error) 
 
 func (r *Repository) load(ctx context.Context, where string, args ...any) ([]cameraingester.Import, error) {
 	rows, err := r.pool.Query(ctx,
-		"SELECT id, name, directory, status, created_at FROM camera_ingester_imports "+where+" ORDER BY created_at DESC, seq DESC", args...)
+		"SELECT id, name, directory, status, created_at, COALESCE(camera_id, '') FROM camera_ingester_imports "+where+" ORDER BY created_at DESC, seq DESC", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +138,7 @@ func (r *Repository) load(ctx context.Context, where string, args ...any) ([]cam
 	for rows.Next() {
 		var imp cameraingester.Import
 		var status string
-		if err := rows.Scan(&imp.ID, &imp.Name, &imp.Directory, &status, &imp.CreatedAt); err != nil {
+		if err := rows.Scan(&imp.ID, &imp.Name, &imp.Directory, &status, &imp.CreatedAt, &imp.CameraID); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -277,6 +278,87 @@ func (r *Repository) affectOne(ctx context.Context, query string, args ...any) e
 	}
 	if tag.RowsAffected() == 0 {
 		return cameraingester.ErrImportNotFound
+	}
+	return nil
+}
+
+// SetImportCamera relabels the Import and records its new directory, or returns cameraingester.ErrImportNotFound.
+func (r *Repository) SetImportCamera(ctx context.Context, id, cameraID, directory string) error {
+	err := r.affectOne(ctx, "UPDATE camera_ingester_imports SET camera_id = NULLIF($2, ''), directory = $3 WHERE id = $1", id, cameraID, directory)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == foreignKeyViolation {
+		return cameraingester.ErrCameraNotFound
+	}
+	return err
+}
+
+// CreateCamera stores the Camera.
+func (r *Repository) CreateCamera(ctx context.Context, c cameraingester.Camera) error {
+	_, err := r.pool.Exec(ctx,
+		"INSERT INTO camera_ingester_cameras (id, name, directory, serials, layouts) VALUES ($1, $2, $3, $4, $5)",
+		c.ID, c.Name, c.Directory, nonNil(c.Serials), nonNil(c.Layouts))
+	return err
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+const cameraColumns = "SELECT id, name, directory, serials, layouts FROM camera_ingester_cameras"
+
+// ListCameras returns every Camera in creation order.
+func (r *Repository) ListCameras(ctx context.Context) ([]cameraingester.Camera, error) {
+	rows, err := r.pool.Query(ctx, cameraColumns+" ORDER BY seq")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	cameras := []cameraingester.Camera{}
+	for rows.Next() {
+		var c cameraingester.Camera
+		if err := rows.Scan(&c.ID, &c.Name, &c.Directory, &c.Serials, &c.Layouts); err != nil {
+			return nil, err
+		}
+		cameras = append(cameras, c)
+	}
+	return cameras, rows.Err()
+}
+
+// GetCamera returns the Camera, or cameraingester.ErrCameraNotFound.
+func (r *Repository) GetCamera(ctx context.Context, id string) (cameraingester.Camera, error) {
+	var c cameraingester.Camera
+	err := r.pool.QueryRow(ctx, cameraColumns+" WHERE id = $1", id).Scan(&c.ID, &c.Name, &c.Directory, &c.Serials, &c.Layouts)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return cameraingester.Camera{}, cameraingester.ErrCameraNotFound
+	}
+	return c, err
+}
+
+// RenameCamera sets the Camera's name, or returns cameraingester.ErrCameraNotFound.
+func (r *Repository) RenameCamera(ctx context.Context, id, name string) error {
+	return r.updateCamera(ctx, "UPDATE camera_ingester_cameras SET name = $2 WHERE id = $1", id, name)
+}
+
+// AddCameraSerial attaches a body serial unless already present.
+func (r *Repository) AddCameraSerial(ctx context.Context, id, serial string) error {
+	return r.updateCamera(ctx, "UPDATE camera_ingester_cameras SET serials = CASE WHEN $2 = ANY(serials) THEN serials ELSE array_append(serials, $2) END WHERE id = $1", id, serial)
+}
+
+// AddCameraLayout attaches a layout signature unless already present.
+func (r *Repository) AddCameraLayout(ctx context.Context, id, signature string) error {
+	return r.updateCamera(ctx, "UPDATE camera_ingester_cameras SET layouts = CASE WHEN $2 = ANY(layouts) THEN layouts ELSE array_append(layouts, $2) END WHERE id = $1", id, signature)
+}
+
+func (r *Repository) updateCamera(ctx context.Context, query string, args ...any) error {
+	tag, err := r.pool.Exec(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return cameraingester.ErrCameraNotFound
 	}
 	return nil
 }

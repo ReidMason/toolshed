@@ -1,15 +1,24 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 
-import { getImport } from "@/api/sdk.gen";
+import { getImport, relabelImport } from "@/api/sdk.gen";
 import { textLinkClass } from "@/lib/classes";
 import { NotFound } from "@/pages/NotFound";
+import { CameraSelect, unlabelled, useCameras } from "@/tools/camera-ingester/CamerasPanel";
 import { ManageImport } from "@/tools/camera-ingester/ManageImport";
 import { ImportSummary, StatusBadge } from "@/tools/camera-ingester/ImportSummary";
 import { importsKey } from "@/tools/camera-ingester/lib/queryKeys";
 
 export function ImportPage() {
   const { id } = useParams({ from: "/camera-ingester/$id" });
+  const queryClient = useQueryClient();
+  const { data: cameras = [] } = useCameras();
+  const relabel = useMutation({
+    mutationFn: async (cameraId: string) => {
+      await relabelImport({ path: { id }, body: { cameraId: cameraId || null }, throwOnError: true });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: importsKey }),
+  });
   const { data, error, isPending } = useQuery({
     queryKey: [...importsKey, id],
     retry: false,
@@ -45,6 +54,26 @@ export function ImportPage() {
         </p>
       )}
       <ManageImport imp={data} />
+      <dl className="flex flex-col divide-y divide-slate-800 rounded-lg border border-slate-800 text-sm">
+        <div className="flex flex-col gap-1 px-4 py-3 md:flex-row md:items-center md:gap-4">
+          <dt className="text-slate-400 md:w-32">
+            <label htmlFor="import-camera">Camera</label>
+          </dt>
+          <dd className="flex min-w-0 flex-1 flex-col gap-1">
+            {data.status === "complete" ? (
+              <CameraSelect
+                id="import-camera"
+                value={data.cameraId ?? unlabelled}
+                cameras={cameras}
+                onChange={(cameraId) => relabel.mutate(cameraId)}
+              />
+            ) : (
+              <span>{data.cameraName ?? "Unlabelled"}</span>
+            )}
+            {relabel.isError && <span className="text-red-400">Could not relabel the Import</span>}
+          </dd>
+        </div>
+      </dl>
       <ImportSummary imp={data} />
     </div>
   );
