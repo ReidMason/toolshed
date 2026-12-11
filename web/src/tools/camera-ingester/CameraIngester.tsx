@@ -7,7 +7,7 @@ import { listImports } from "@/api/sdk.gen";
 import { ImportStats, StatusBadge } from "@/tools/camera-ingester/ImportSummary";
 import { type CardFile, type DropEntry, collectDropped, pickedCardFiles } from "@/tools/camera-ingester/lib/cardFiles";
 import { importsKey } from "@/tools/camera-ingester/lib/queryKeys";
-import { uploadCard } from "@/tools/camera-ingester/lib/uploadCard";
+import { ImportRefusedError, uploadCard } from "@/tools/camera-ingester/lib/uploadCard";
 
 function CardPicker() {
   const queryClient = useQueryClient();
@@ -84,7 +84,10 @@ function CardPicker() {
           </p>
         </div>
       )}
-      {run.isError && <p className="text-red-400">Import failed. The Media already uploaded is kept in the Import.</p>}
+      {run.error instanceof ImportRefusedError && <p className="text-red-400">{run.error.message}</p>}
+      {run.isError && !(run.error instanceof ImportRefusedError) && (
+        <p className="text-red-400">Import failed. The Media already uploaded is kept in the Import.</p>
+      )}
     </div>
   );
 }

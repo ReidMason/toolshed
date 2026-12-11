@@ -4,9 +4,12 @@ package cameraingester
 import (
 	cryptorand "crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/ReidMason/toolshed/internal/httpx"
@@ -17,6 +20,8 @@ type Tool struct {
 	dir  MediaDirectory
 	repo Repository
 	now  func() time.Time
+	// startMu serialises the active-Import check with Import creation.
+	startMu *sync.Mutex
 }
 
 // Option customises a Tool.
@@ -27,7 +32,7 @@ func WithClock(now func() time.Time) Option { return func(t *Tool) { t.now = now
 
 // New builds the Camera Ingester tool over the given Media directory and repository.
 func New(dir MediaDirectory, repo Repository, opts ...Option) Tool {
-	t := Tool{dir: dir, repo: repo, now: time.Now}
+	t := Tool{dir: dir, repo: repo, now: time.Now, startMu: &sync.Mutex{}}
 	for _, o := range opts {
 		o(&t)
 	}
@@ -72,7 +77,39 @@ func viewOf(imp Import) importView {
 	return v
 }
 
+type startRequest struct {
+	CardSize int64 `json:"cardSize"`
+}
+
 func (t Tool) startImport(w http.ResponseWriter, r *http.Request) {
+	var req startRequest
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid request", http.StatusBadRequest)
+			return
+		}
+	}
+	t.startMu.Lock()
+	defer t.startMu.Unlock()
+
+	existing, err := t.repo.List(r.Context())
+	if err != nil {
+		serverError(w, r, "list imports", err)
+		return
+	}
+	if slices.ContainsFunc(existing, func(imp Import) bool { return imp.Status == StatusImporting }) {
+		http.Error(w, "An Import is already in progress. Finish it before starting another.", http.StatusConflict)
+		return
+	}
+	free, err := t.dir.FreeSpace(r.Context())
+	if err != nil {
+		serverError(w, r, "check free space", err)
+		return
+	}
+	if req.CardSize > free {
+		http.Error(w, "Not enough free space for this card. Free up space on the server and try again.", http.StatusInsufficientStorage)
+		return
+	}
 	now := t.now().UTC()
 	imp := Import{
 		ID:        newID(),
