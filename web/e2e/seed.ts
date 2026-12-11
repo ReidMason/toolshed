@@ -16,10 +16,11 @@ export async function createSnippet(request: APIRequestContext, name: string, co
 }
 
 async function createImport(request: APIRequestContext, path = "DCIM/100MSDCF/DSC00001.ARW"): Promise<string> {
-  const started = await request.post("/api/camera-ingester/imports");
+  const started = await request.post("/api/camera-ingester/imports", { data: { cardSize: 0 } });
   const { id } = (await started.json()) as { id: string };
   await request.put(`/api/camera-ingester/imports/${id}/media`, { params: { path }, data: Buffer.from("raw") });
   await request.put(`/api/camera-ingester/imports/${id}/media`, { params: { path: "MISC/notes.txt" }, data: Buffer.from("x") });
+  await request.post(`/api/camera-ingester/imports/${id}/complete`);
   return id;
 }
 

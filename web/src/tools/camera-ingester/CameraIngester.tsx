@@ -8,7 +8,7 @@ import { ImportStats, StatusBadge } from "@/tools/camera-ingester/ImportSummary"
 import { type CardFile, type DropEntry, collectDropped, pickedCardFiles } from "@/tools/camera-ingester/lib/cardFiles";
 import { importsKey } from "@/tools/camera-ingester/lib/queryKeys";
 import { type FileProgress, filePercent, overallPercent } from "@/tools/camera-ingester/lib/progress";
-import { uploadCard } from "@/tools/camera-ingester/lib/uploadCard";
+import { ImportRefusedError, uploadCard } from "@/tools/camera-ingester/lib/uploadCard";
 
 type Upload = { paths: string[]; files: FileProgress[]; current: number };
 
@@ -112,7 +112,10 @@ function CardPicker() {
         }}
       />
       {progress && <UploadProgress upload={progress} />}
-      {run.isError && <p className="text-red-400">Import failed. The Media already uploaded is kept in the Import.</p>}
+      {run.error instanceof ImportRefusedError && <p className="text-red-400">{run.error.message}</p>}
+      {run.isError && !(run.error instanceof ImportRefusedError) && (
+        <p className="text-red-400">Import failed. The Media already uploaded is kept in the Import.</p>
+      )}
     </div>
   );
 }

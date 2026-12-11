@@ -125,10 +125,26 @@ export type ListImportsResponses = {
 export type ListImportsResponse = ListImportsResponses[keyof ListImportsResponses];
 
 export type StartImportData = {
-    body?: never;
+    body?: {
+        /**
+         * Total size in bytes of the card's files, checked against free space
+         */
+        cardSize?: number;
+    };
     path?: never;
     query?: never;
     url: '/api/camera-ingester/imports';
+};
+
+export type StartImportErrors = {
+    /**
+     * Another Import is already in progress
+     */
+    409: unknown;
+    /**
+     * Not enough free space for the card
+     */
+    507: unknown;
 };
 
 export type StartImportResponses = {

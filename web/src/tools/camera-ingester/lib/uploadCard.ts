@@ -13,11 +13,15 @@ function putFile(url: string, file: File, onLoaded: (loaded: number) => void): P
   });
 }
 
+export class ImportRefusedError extends Error {}
+
 export async function uploadCard(
   files: CardFile[],
   onProgress: (index: number, loaded: number) => void,
 ): Promise<string> {
-  const { data: started } = await startImport({ throwOnError: true });
+  const cardSize = files.reduce((total, { file }) => total + file.size, 0);
+  const { data: started, error } = await startImport({ body: { cardSize } });
+  if (!started) throw new ImportRefusedError(typeof error === "string" && error ? error : "Could not start the Import.");
   const base = `/api/camera-ingester/imports/${started.id}`;
   for (const [index, { file, path }] of files.entries()) {
     onProgress(index, 0);

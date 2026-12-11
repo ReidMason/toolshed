@@ -13,6 +13,8 @@ var ErrImportNotFound = errors.New("import not found")
 // MediaDirectory holds Media bytes under slash-separated relative paths.
 type MediaDirectory interface {
 	Put(ctx context.Context, path string, r io.Reader) (size int64, err error)
+	// FreeSpace returns the bytes available for new Media.
+	FreeSpace(ctx context.Context) (int64, error)
 }
 
 // Repository holds Import metadata.

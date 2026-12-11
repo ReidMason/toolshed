@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -218,5 +219,59 @@ func TestUnknownImportIsNotFound(t *testing.T) {
 	}
 	if resp, _ := uploadMedia(t, srv, "nope", "A.ARW", "x"); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("upload status = %d", resp.StatusCode)
+	}
+}
+
+func startImportWithCardSize(t *testing.T, srv *httptest.Server, cardSize int64) (*http.Response, string) {
+	t.Helper()
+	body, _ := json.Marshal(map[string]int64{"cardSize": cardSize})
+	resp, err := srv.Client().Post(srv.URL+"/api/camera-ingester/imports", "application/json", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var buf bytes.Buffer
+	_, _ = buf.ReadFrom(resp.Body)
+	return resp, buf.String()
+}
+
+func TestImportIsRefusedWhenThereIsNotEnoughFreeSpaceForTheCard(t *testing.T) {
+	srv, dir := newIngesterServer(t)
+	dir.SetFreeSpace(1000)
+
+	resp, body := startImportWithCardSize(t, srv, 1001)
+	if resp.StatusCode != http.StatusInsufficientStorage {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	if !strings.Contains(body, "Not enough free space") {
+		t.Fatalf("message = %q", body)
+	}
+	_, list := get(t, srv, "/api/camera-ingester/imports")
+	if strings.TrimSpace(list) != "[]" {
+		t.Fatalf("imports = %s", list)
+	}
+}
+
+func TestImportStartsWhenTheCardFitsInFreeSpace(t *testing.T) {
+	srv, dir := newIngesterServer(t)
+	dir.SetFreeSpace(1000)
+
+	if resp, _ := startImportWithCardSize(t, srv, 1000); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+}
+
+func TestSecondImportIsRefusedWhileOneIsActive(t *testing.T) {
+	srv, _ := newIngesterServer(t)
+	first := startImport(t, srv)
+
+	resp, body := startImportWithCardSize(t, srv, 0)
+	if resp.StatusCode != http.StatusConflict || !strings.Contains(body, "already in progress") {
+		t.Fatalf("status = %d body = %q", resp.StatusCode, body)
+	}
+
+	completeImport(t, srv, first.ID)
+	if resp, _ := startImportWithCardSize(t, srv, 0); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("after complete status = %d", resp.StatusCode)
 	}
 }
