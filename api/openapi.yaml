@@ -30,6 +30,16 @@ paths:
     post:
       operationId: startImport
       summary: Start an Import; Media is then uploaded into it
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                cardSize:
+                  type: integer
+                  format: int64
+                  description: Total size in bytes of the card's files, checked against free space
       responses:
         "201":
           description: The new Import, stored under unlabelled/<import timestamp>
@@ -37,6 +47,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Import"
+        "409":
+          description: Another Import is already in progress
+        "507":
+          description: Not enough free space for the card
   /api/camera-ingester/imports/{id}:
     get:
       operationId: getImport
