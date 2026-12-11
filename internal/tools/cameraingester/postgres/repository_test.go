@@ -47,7 +47,7 @@ func TestImportRoundTripsWithMediaAndIgnoredFiles(t *testing.T) {
 	if err := repo.Create(ctx, newImport("i1", at)); err != nil {
 		t.Fatal(err)
 	}
-	media := cameraingester.Media{Path: "DCIM/A.ARW", Type: "raw", Size: 5}
+	media := cameraingester.Media{Path: "DCIM/A.ARW", Type: "raw", Size: 5, Status: cameraingester.MediaFailed, Reason: "hash mismatch"}
 	if err := repo.RecordMedia(ctx, "i1", media); err != nil {
 		t.Fatal(err)
 	}

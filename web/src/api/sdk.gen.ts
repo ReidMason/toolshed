@@ -52,7 +52,7 @@ export const uploadMedia = <ThrowOnError extends boolean = false>(options: Optio
 });
 
 /**
- * Mark an Import complete
+ * Mark an Import complete; only allowed when all Media is verified
  */
 export const completeImport = <ThrowOnError extends boolean = false>(options: Options<CompleteImportData, ThrowOnError>): RequestResult<CompleteImportResponses, CompleteImportErrors, ThrowOnError> => (options.client ?? client).post<CompleteImportResponses, CompleteImportErrors, ThrowOnError>({ url: '/api/camera-ingester/imports/{id}/complete', ...options });
 

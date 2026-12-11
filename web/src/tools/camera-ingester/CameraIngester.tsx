@@ -18,7 +18,7 @@ function CardPicker() {
   const run = useMutation({
     mutationFn: async (files: CardFile[]) => {
       setProgress({ done: 0, total: files.length });
-      await uploadCard(files, (done) => setProgress({ done, total: files.length }));
+      return uploadCard(files, (done) => setProgress({ done, total: files.length }));
     },
     onSettled: async () => {
       setProgress(null);
@@ -83,6 +83,11 @@ function CardPicker() {
             {progress.done} of {progress.total} files
           </p>
         </div>
+      )}
+      {run.data && run.data.failed.length > 0 && (
+        <p className="text-red-400">
+          {run.data.failed.length} files failed verification, so the Import is incomplete. Do not format the card.
+        </p>
       )}
       {run.isError && <p className="text-red-400">Import failed. The Media already uploaded is kept in the Import.</p>}
     </div>

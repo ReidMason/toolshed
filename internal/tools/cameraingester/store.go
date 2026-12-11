@@ -48,11 +48,22 @@ type Import struct {
 	Ignored   []IgnoredFile
 }
 
+// MediaStatus is the verification state of a Media.
+type MediaStatus string
+
+const (
+	MediaVerified MediaStatus = "verified"
+	MediaFailed   MediaStatus = "failed"
+)
+
 // Media is a stored photo or video, at Path relative to the card root.
+// It is verified when the browser's hash matches the server's, otherwise failed with a Reason.
 type Media struct {
-	Path string
-	Type string
-	Size int64
+	Path   string
+	Type   string
+	Size   int64
+	Status MediaStatus
+	Reason string
 }
 
 // IgnoredFile is a card file that was not stored, and why.

@@ -64,6 +64,12 @@ paths:
           description: The file's path relative to the card root
           schema:
             type: string
+        - name: X-Content-SHA256
+          in: header
+          required: true
+          description: Hex SHA-256 the browser computed for the file; a mismatch with the server's hash marks the Media failed
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -79,13 +85,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/UploadResult"
         "400":
-          description: The path was empty, absolute or escapes the card root
+          description: The path was empty, absolute or escapes the card root, or X-Content-SHA256 was missing or not a SHA-256 hex digest
         "404":
           description: No such Import
   /api/camera-ingester/imports/{id}/complete:
     post:
       operationId: completeImport
-      summary: Mark an Import complete
+      summary: Mark an Import complete; only allowed when all Media is verified
       parameters:
         - $ref: "#/components/parameters/ImportId"
       responses:
@@ -95,6 +101,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Import"
+        "409":
+          description: Some Media is not verified
         "404":
           description: No such Import
   /api/files/bundles:
@@ -392,7 +400,7 @@ components:
           format: date-time
     Import:
       type: object
-      required: [id, status, directory, createdAt, mediaCount, totalSize, byType, ignored]
+      required: [id, status, directory, createdAt, mediaCount, totalSize, byType, ignored, failedCount, failed]
       properties:
         id:
           type: string
@@ -407,13 +415,14 @@ components:
           format: date-time
         mediaCount:
           type: integer
+          description: Count of verified Media
         totalSize:
           type: integer
           format: int64
-          description: Total size of stored Media in bytes
+          description: Total size of verified Media in bytes
         byType:
           type: object
-          description: Stored Media counts keyed by type (raw, jpeg, hif, mp4, mov, xml, image, video)
+          description: Verified Media counts keyed by type (raw, jpeg, hif, mp4, mov, xml, image, video)
           additionalProperties:
             type: integer
         ignored:
@@ -421,13 +430,26 @@ components:
           description: Ignored file counts keyed by reason (unsupported, thumbnail, proxy)
           additionalProperties:
             type: integer
+        failedCount:
+          type: integer
+        failed:
+          type: array
+          description: Media whose browser and server hashes differ; any failure keeps the Import incomplete
+          items:
+            type: object
+            required: [path, reason]
+            properties:
+              path:
+                type: string
+              reason:
+                type: string
     UploadResult:
       type: object
       required: [outcome]
       properties:
         outcome:
           type: string
-          enum: [stored, ignored]
+          enum: [verified, failed, ignored]
         reason:
           type: string
     Health:

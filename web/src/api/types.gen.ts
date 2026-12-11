@@ -29,13 +29,16 @@ export type Import = {
      */
     directory: string;
     createdAt: string;
+    /**
+     * Count of verified Media
+     */
     mediaCount: number;
     /**
-     * Total size of stored Media in bytes
+     * Total size of verified Media in bytes
      */
     totalSize: number;
     /**
-     * Stored Media counts keyed by type (raw, jpeg, hif, mp4, mov, xml, image, video)
+     * Verified Media counts keyed by type (raw, jpeg, hif, mp4, mov, xml, image, video)
      */
     byType: {
         [key: string]: number;
@@ -46,10 +49,18 @@ export type Import = {
     ignored: {
         [key: string]: number;
     };
+    failedCount: number;
+    /**
+     * Media whose browser and server hashes differ; any failure keeps the Import incomplete
+     */
+    failed: Array<{
+        path: string;
+        reason: string;
+    }>;
 };
 
 export type UploadResult = {
-    outcome: 'stored' | 'ignored';
+    outcome: 'verified' | 'failed' | 'ignored';
     reason?: string;
 };
 
@@ -167,6 +178,12 @@ export type GetImportResponse = GetImportResponses[keyof GetImportResponses];
 
 export type UploadMediaData = {
     body: Blob | File;
+    headers: {
+        /**
+         * Hex SHA-256 the browser computed for the file; a mismatch with the server's hash marks the Media failed
+         */
+        'X-Content-SHA256': string;
+    };
     path: {
         id: string;
     };
@@ -181,7 +198,7 @@ export type UploadMediaData = {
 
 export type UploadMediaErrors = {
     /**
-     * The path was empty, absolute or escapes the card root
+     * The path was empty, absolute or escapes the card root, or X-Content-SHA256 was missing or not a SHA-256 hex digest
      */
     400: unknown;
     /**
@@ -213,6 +230,10 @@ export type CompleteImportErrors = {
      * No such Import
      */
     404: unknown;
+    /**
+     * Some Media is not verified
+     */
+    409: unknown;
 };
 
 export type CompleteImportResponses = {
