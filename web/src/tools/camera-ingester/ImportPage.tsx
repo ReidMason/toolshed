@@ -5,10 +5,8 @@ import { getImport } from "@/api/sdk.gen";
 import { textLinkClass } from "@/lib/classes";
 import { NotFound } from "@/pages/NotFound";
 import { ManageImport } from "@/tools/camera-ingester/ManageImport";
-import { StatusBadge } from "@/tools/camera-ingester/ImportSummary";
+import { ImportSummary, StatusBadge } from "@/tools/camera-ingester/ImportSummary";
 import { importsKey } from "@/tools/camera-ingester/lib/queryKeys";
-import { countsLabel } from "@/tools/camera-ingester/lib/summary";
-import { formatSize } from "@/tools/files/lib/size";
 
 export function ImportPage() {
   const { id } = useParams({ from: "/camera-ingester/$id" });
@@ -47,48 +45,7 @@ export function ImportPage() {
         </p>
       )}
       <ManageImport imp={data} />
-      <dl className="flex flex-col divide-y divide-slate-800 rounded-lg border border-slate-800 text-sm">
-        <div className="flex flex-col gap-1 px-4 py-3 md:flex-row md:gap-4">
-          <dt className="text-slate-400 md:w-32">Imported</dt>
-          <dd className="tabular-nums">
-            {data.mediaCount} Media · {formatSize(data.totalSize)}
-          </dd>
-        </div>
-        <div className="flex flex-col gap-1 px-4 py-3 md:flex-row md:gap-4">
-          <dt className="text-slate-400 md:w-32">By type</dt>
-          <dd className="min-w-0 break-words tabular-nums">{countsLabel(data.byType) || "None"}</dd>
-        </div>
-        <div className="flex flex-col gap-1 px-4 py-3 md:flex-row md:gap-4">
-          <dt className="text-slate-400 md:w-32">Ignored</dt>
-          <dd className="min-w-0 break-words tabular-nums">{countsLabel(data.ignored) || "None"}</dd>
-        </div>
-        {data.skippedCount > 0 && (
-          <div className="flex flex-col gap-1 px-4 py-3 md:flex-row md:gap-4">
-            <dt className="text-slate-400 md:w-32">Already stored</dt>
-            <dd className="min-w-0 break-words text-slate-300">
-              <ul>
-                {data.skipped.map((f) => (
-                  <li key={f.path}>{f.path}</li>
-                ))}
-              </ul>
-            </dd>
-          </div>
-        )}
-        {data.failedCount > 0 && (
-          <div className="flex flex-col gap-1 px-4 py-3 md:flex-row md:gap-4">
-            <dt className="text-slate-400 md:w-32">Failed</dt>
-            <dd className="min-w-0 break-words text-red-400">
-              <ul>
-                {data.failed.map((f) => (
-                  <li key={f.path}>
-                    {f.path}: {f.reason}
-                  </li>
-                ))}
-              </ul>
-            </dd>
-          </div>
-        )}
-      </dl>
+      <ImportSummary imp={data} />
     </div>
   );
 }
