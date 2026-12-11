@@ -14,6 +14,85 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+  /api/camera-ingester/cameras:
+    get:
+      operationId: listCameras
+      summary: List Cameras in creation order
+      responses:
+        "200":
+          description: All Cameras
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Camera"
+    post:
+      operationId: createCamera
+      summary: Create a Camera
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CameraName"
+      responses:
+        "201":
+          description: The new Camera
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Camera"
+        "400":
+          description: The name was blank
+  /api/camera-ingester/cameras/identify:
+    post:
+      operationId: identifyCamera
+      summary: Find the Camera a card belongs to, by the EXIF serial in a photo's leading bytes, else by card layout signature
+      parameters:
+        - name: layoutSignature
+          in: query
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: false
+        description: The first bytes of a JPEG or raw photo from the card
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The matching Camera, or null when none is known
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdentifyResult"
+  /api/camera-ingester/cameras/{id}:
+    patch:
+      operationId: renameCamera
+      summary: Rename a Camera
+      parameters:
+        - $ref: "#/components/parameters/CameraId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CameraName"
+      responses:
+        "200":
+          description: The renamed Camera
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Camera"
+        "400":
+          description: The name was blank
+        "404":
+          description: No such Camera
   /api/camera-ingester/imports:
     get:
       operationId: listImports
@@ -31,18 +110,14 @@ paths:
       operationId: startImport
       summary: Start an Import; Media is then uploaded into it
       requestBody:
+        required: false
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                cardSize:
-                  type: integer
-                  format: int64
-                  description: Total size in bytes of the card's files, checked against free space
+              $ref: "#/components/schemas/StartImport"
       responses:
         "201":
-          description: The new Import, stored under unlabelled/<import timestamp>
+          description: The new Import, stored under <camera>/<import timestamp>, or unlabelled/<import timestamp>
           content:
             application/json:
               schema:
@@ -104,6 +179,31 @@ paths:
           description: No such Import
         "409":
           description: The Import is still active
+  /api/camera-ingester/imports/{id}/camera:
+    put:
+      operationId: relabelImport
+      summary: Relabel a complete Import's Camera; its Media moves under the new Camera
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RelabelImport"
+      responses:
+        "200":
+          description: The relabelled Import
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Import"
+        "400":
+          description: No such Camera
+        "404":
+          description: No such Import
+        "409":
+          description: The Import is still in progress
   /api/camera-ingester/imports/{id}/media:
     put:
       operationId: uploadMedia
@@ -508,6 +608,12 @@ paths:
           description: No such Snippet
 components:
   parameters:
+    CameraId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
     ImportId:
       name: id
       in: path
@@ -554,9 +660,62 @@ components:
         createdAt:
           type: string
           format: date-time
+    Camera:
+      type: object
+      required: [id, name, serials, layoutSignatures]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        serials:
+          type: array
+          description: Body serial numbers learned from uploaded photos
+          items:
+            type: string
+        layoutSignatures:
+          type: array
+          description: Card layout signatures seen when Importing for this Camera
+          items:
+            type: string
+    CameraName:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+    IdentifyResult:
+      type: object
+      required: [camera]
+      properties:
+        camera:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Camera"
+    StartImport:
+      type: object
+      properties:
+        cardSize:
+          type: integer
+          format: int64
+          description: Total size in bytes of the card's files, checked against free space
+        cameraId:
+          type: string
+          description: The Camera to label the Import with; omit for unlabelled
+        layoutSignature:
+          type: string
+          description: The card layout signature, learned by the Camera
+    RelabelImport:
+      type: object
+      required: [cameraId]
+      properties:
+        cameraId:
+          type: string
+          nullable: true
+          description: The Camera to label the Import with, or null for unlabelled
     Import:
       type: object
-      required: [id, name, status, directory, createdAt, mediaCount, totalSize, byType, ignored, failedCount, failed, skippedCount, skipped]
+      required: [id, name, status, directory, cameraId, cameraName, createdAt, mediaCount, totalSize, byType, ignored, failedCount, failed, skippedCount, skipped]
       properties:
         id:
           type: string
@@ -569,6 +728,12 @@ components:
         directory:
           type: string
           description: Where the Import's Media is stored, relative to the media directory
+        cameraId:
+          type: string
+          nullable: true
+        cameraName:
+          type: string
+          nullable: true
         createdAt:
           type: string
           format: date-time

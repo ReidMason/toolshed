@@ -112,3 +112,13 @@ func (d FilesystemDirectory) FreeSpace(context.Context) (int64, error) {
 	}
 	return int64(st.Bavail) * int64(st.Bsize), nil //nolint:gosec,unconvert // block counts fit int64
 }
+
+func (d FilesystemDirectory) Move(_ context.Context, from, to string) error {
+	if _, err := d.root.Stat(from); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err := d.root.MkdirAll(path.Dir(to), 0o755); err != nil {
+		return err
+	}
+	return d.root.Rename(from, to)
+}

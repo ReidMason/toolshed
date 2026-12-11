@@ -3,11 +3,13 @@ import { Link } from "@tanstack/react-router";
 import { FolderUp } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { listImports } from "@/api/sdk.gen";
+import { createCamera, identifyCamera, listImports } from "@/api/sdk.gen";
+import { CameraSelect, CamerasPanel, newCamera, unlabelled, useCameras } from "@/tools/camera-ingester/CamerasPanel";
 import { ImportStats, StatusBadge } from "@/tools/camera-ingester/ImportSummary";
 import { type CardFile, type DropEntry, collectDropped, pickedCardFiles } from "@/tools/camera-ingester/lib/cardFiles";
-import { importsKey } from "@/tools/camera-ingester/lib/queryKeys";
+import { exifHeadBytes, firstPhoto, layoutSignature } from "@/tools/camera-ingester/lib/cameras";
 import { type FileProgress, filePercent, overallPercent } from "@/tools/camera-ingester/lib/progress";
+import { camerasKey, importsKey } from "@/tools/camera-ingester/lib/queryKeys";
 import { ImportRefusedError, uploadCard } from "@/tools/camera-ingester/lib/uploadCard";
 
 type Upload = { paths: string[]; files: FileProgress[]; current: number };
@@ -54,6 +56,19 @@ function useImports() {
   });
 }
 
+interface StagedCard {
+  files: CardFile[];
+  signature: string;
+  cameraId: string;
+  newName: string;
+}
+
+async function identify(files: CardFile[], signature: string): Promise<string> {
+  const photo = firstPhoto(files);
+  const { data } = await identifyCamera({ query: { layoutSignature: signature }, body: photo?.file.slice(0, exifHeadBytes) });
+  return data?.camera?.id ?? unlabelled;
+}
+
 function CardPicker() {
   const interrupted = useImports().data?.find((imp) => imp.status === "importing");
   const queryClient = useQueryClient();
@@ -61,14 +76,24 @@ function CardPicker() {
   const [dragging, setDragging] = useState(false);
   const [importAnyway, setImportAnyway] = useState(false);
   const [progress, setProgress] = useState<Upload | null>(null);
+  const [staged, setStaged] = useState<StagedCard | null>(null);
+  const { data: cameras = [] } = useCameras();
 
   const run = useMutation({
-    mutationFn: async (files: CardFile[]) => {
+    mutationFn: async (card: StagedCard) => {
+      let cameraId = card.cameraId;
+      if (cameraId === newCamera) {
+        const { data } = await createCamera({ body: { name: card.newName }, throwOnError: true });
+        cameraId = data.id;
+      }
+      const files = card.files;
       const sizes = files.map(({ file }) => ({ size: file.size, loaded: 0 }));
       const paths = files.map(({ path }) => path);
       setProgress({ paths, files: sizes, current: 0 });
+      const label = { cameraId: cameraId || undefined, layoutSignature: card.signature };
       return uploadCard(
         files,
+        label,
         (index, loaded) => {
           sizes[index] = { ...sizes[index], loaded };
           setProgress({ paths, files: [...sizes], current: index });
@@ -76,19 +101,31 @@ function CardPicker() {
         { importAnyway },
       );
     },
+    onSuccess: () => setStaged(null),
     onSettled: async () => {
       setProgress(null);
-      await queryClient.invalidateQueries({ queryKey: importsKey });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: importsKey }),
+        queryClient.invalidateQueries({ queryKey: camerasKey }),
+      ]);
     },
   });
 
-  const start = (files: CardFile[]) => {
-    if (files.length > 0) run.mutate(files);
+  const start = async (files: CardFile[]) => {
+    if (files.length === 0) return;
+    const signature = layoutSignature(files);
+    if (interrupted) {
+      run.mutate({ files, signature, cameraId: unlabelled, newName: "" });
+      return;
+    }
+    setStaged({ files, signature, cameraId: unlabelled, newName: "" });
+    const cameraId = await identify(files, signature).catch(() => unlabelled);
+    setStaged((current) => (current?.files === files ? { ...current, cameraId } : current));
   };
 
   const onDrop = async (items: DataTransferItemList) => {
     const entries = [...items].flatMap((item) => item.webkitGetAsEntry() ?? []) as unknown as DropEntry[];
-    start(await collectDropped(entries));
+    await start(await collectDropped(entries));
   };
 
   return (
@@ -133,7 +170,7 @@ function CardPicker() {
         webkitdirectory=""
         hidden
         onChange={(event) => {
-          if (event.target.files) start(pickedCardFiles(event.target.files));
+          if (event.target.files) void start(pickedCardFiles(event.target.files));
           event.target.value = "";
         }}
       />
@@ -141,8 +178,54 @@ function CardPicker() {
         <p role="status" className="text-amber-300">
           An Import is incomplete
           {interrupted.failedCount > 0 ? ` with ${interrupted.failedCount} failed files` : ""}. Choose the same card
-          folder again to resume it; verified files are skipped and failed files are retried.
+          folder again to resume it; its Camera is kept and verified files are skipped; failed files are retried.
         </p>
+      )}
+      {staged && !run.isPending && (
+        <form
+          className="flex w-full flex-col gap-3 text-left"
+          onSubmit={(event) => {
+            event.preventDefault();
+            run.mutate(staged);
+          }}
+        >
+          <p className="text-sm text-slate-400">{staged.files.length} files found on the card.</p>
+          <label htmlFor="import-camera" className="text-sm text-slate-300">
+            Camera
+          </label>
+          <CameraSelect
+            id="import-camera"
+            value={staged.cameraId}
+            cameras={cameras}
+            allowNew
+            onChange={(cameraId) => setStaged({ ...staged, cameraId })}
+          />
+          {staged.cameraId === newCamera && (
+            <input
+              aria-label="Name for this Import's Camera"
+              placeholder="New Camera name"
+              value={staged.newName}
+              onChange={(event) => setStaged({ ...staged, newName: event.target.value })}
+              className="min-h-11 rounded-md border border-slate-700 bg-slate-900 px-3 text-slate-100"
+            />
+          )}
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              disabled={staged.cameraId === newCamera && !staged.newName.trim()}
+              className="min-h-11 rounded-md bg-sky-600 px-5 font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+            >
+              Import
+            </button>
+            <button
+              type="button"
+              onClick={() => setStaged(null)}
+              className="min-h-11 rounded-md bg-slate-800 px-4 text-slate-100 hover:bg-slate-700"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
       )}
       {progress && <UploadProgress upload={progress} />}
       {run.error instanceof ImportRefusedError && <p className="text-red-400">{run.error.message}</p>}
@@ -191,6 +274,7 @@ function ImportList() {
               >
                 <span className="flex min-w-0 items-center gap-3">
                   <span className="min-w-0 flex-1 truncate font-medium">{imp.name}</span>
+                  <span className="shrink-0 text-sm text-slate-400">{imp.cameraName ?? "Unlabelled"}</span>
                   <StatusBadge status={imp.status} />
                 </span>
                 <ImportStats imp={imp} />
@@ -212,6 +296,7 @@ export function CameraIngester() {
       <h1 className="text-2xl font-semibold">Camera Ingester</h1>
       <CardPicker />
       <ImportList />
+      <CamerasPanel />
     </div>
   );
 }

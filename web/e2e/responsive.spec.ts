@@ -173,7 +173,12 @@ for (const width of widths) {
       writeFileSync(join(card, "DCIM", "DSC00002.ARW"), "raw");
       writeFileSync(join(card, "C0001.MP4"), "video");
       await page.locator("input[type=file]").setInputFiles(card);
-      await expect(page.getByRole("link", { name: /^\d{8}-\d{6}/ }).first()).toBeVisible();
+      await expect(page.getByLabel("Camera", { exact: true })).toBeVisible();
+      await page.getByLabel("Camera", { exact: true }).selectOption({ label: "New Camera..." });
+      await page.getByLabel("Name for this Import's Camera").fill(`A7 IV ${width}`);
+      await expectFits(page);
+      await page.getByRole("button", { name: "Import", exact: true }).click();
+      await expect(page.getByRole("link", { name: new RegExp(`A7 IV ${width}`) }).first()).toBeVisible();
       await expect(page.getByText("2 Media").first()).toBeVisible();
       await expectFits(page);
     });
@@ -195,6 +200,7 @@ for (const width of widths) {
       mkdirSync(deep, { recursive: true });
       writeFileSync(join(deep, `${"very-long-file-name-".repeat(6)}.ARW`), "raw");
       await page.locator("input[type=file]").setInputFiles(card);
+      await page.getByRole("button", { name: "Import", exact: true }).click();
 
       await expect(page.getByRole("progressbar", { name: "Import progress" })).toBeVisible();
       await expect(page.getByRole("progressbar", { name: "Current file progress" })).toBeVisible();

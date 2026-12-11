@@ -56,6 +56,18 @@ func (d *MemoryDirectory) Commit(_ context.Context, path string) (int64, string,
 	return int64(len(data)), hex.EncodeToString(sum[:]), nil
 }
 
+func (d *MemoryDirectory) Move(_ context.Context, from, to string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for p, data := range d.files {
+		if rest, ok := strings.CutPrefix(p, from+"/"); ok {
+			delete(d.files, p)
+			d.files[to+"/"+rest] = data
+		}
+	}
+	return nil
+}
+
 func (d *MemoryDirectory) RemoveAll(_ context.Context, dir string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -109,6 +121,7 @@ func (d *MemoryDirectory) Paths() []string {
 type MemoryRepository struct {
 	mu      sync.Mutex
 	imports []Import
+	cameras []Camera
 }
 
 func NewMemoryRepository() *MemoryRepository { return &MemoryRepository{} }
@@ -189,6 +202,86 @@ func (r *MemoryRepository) Delete(_ context.Context, id string) error {
 	}
 	r.imports = slices.Delete(r.imports, i, i+1)
 	return nil
+}
+
+func (r *MemoryRepository) SetImportCamera(_ context.Context, id, cameraID, directory string) error {
+	return r.update(id, func(imp *Import) {
+		imp.CameraID = cameraID
+		imp.Directory = directory
+	})
+}
+
+func (r *MemoryRepository) CreateCamera(_ context.Context, c Camera) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.cameras = append(r.cameras, c)
+	return nil
+}
+
+func (r *MemoryRepository) ListCameras(context.Context) ([]Camera, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]Camera, len(r.cameras))
+	for i, c := range r.cameras {
+		out[i] = cloneCamera(c)
+	}
+	return out, nil
+}
+
+func (r *MemoryRepository) GetCamera(_ context.Context, id string) (Camera, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c, err := r.findCamera(id)
+	if err != nil {
+		return Camera{}, err
+	}
+	return cloneCamera(*c), nil
+}
+
+func (r *MemoryRepository) RenameCamera(_ context.Context, id, name string) error {
+	return r.updateCamera(id, func(c *Camera) { c.Name = name })
+}
+
+func (r *MemoryRepository) AddCameraSerial(_ context.Context, id, serial string) error {
+	return r.updateCamera(id, func(c *Camera) {
+		if !slices.Contains(c.Serials, serial) {
+			c.Serials = append(c.Serials, serial)
+		}
+	})
+}
+
+func (r *MemoryRepository) AddCameraLayout(_ context.Context, id, signature string) error {
+	return r.updateCamera(id, func(c *Camera) {
+		if !slices.Contains(c.Layouts, signature) {
+			c.Layouts = append(c.Layouts, signature)
+		}
+	})
+}
+
+func (r *MemoryRepository) updateCamera(id string, fn func(*Camera)) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c, err := r.findCamera(id)
+	if err != nil {
+		return err
+	}
+	fn(c)
+	return nil
+}
+
+func (r *MemoryRepository) findCamera(id string) (*Camera, error) {
+	for i := range r.cameras {
+		if r.cameras[i].ID == id {
+			return &r.cameras[i], nil
+		}
+	}
+	return nil, ErrCameraNotFound
+}
+
+func cloneCamera(c Camera) Camera {
+	c.Serials = slices.Clone(c.Serials)
+	c.Layouts = slices.Clone(c.Layouts)
+	return c
 }
 
 func (r *MemoryRepository) update(id string, fn func(*Import)) error {
