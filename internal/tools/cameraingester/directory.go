@@ -6,10 +6,12 @@ import (
 	"io"
 	"os"
 	"path"
+	"syscall"
 )
 
 // FilesystemDirectory is a MediaDirectory backed by a mounted directory.
 type FilesystemDirectory struct {
+	path string
 	root *os.Root
 }
 
@@ -24,7 +26,7 @@ func NewFilesystemDirectory(dir string) (FilesystemDirectory, error) {
 	if err != nil {
 		return FilesystemDirectory{}, fmt.Errorf("open media directory: %w", err)
 	}
-	return FilesystemDirectory{root: root}, nil
+	return FilesystemDirectory{path: dir, root: root}, nil
 }
 
 func (d FilesystemDirectory) RemoveAll(_ context.Context, dir string) error {
@@ -52,4 +54,12 @@ func (d FilesystemDirectory) Put(_ context.Context, p string, r io.Reader) (int6
 		return 0, err
 	}
 	return size, nil
+}
+
+func (d FilesystemDirectory) FreeSpace(context.Context) (int64, error) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(d.path, &st); err != nil {
+		return 0, err
+	}
+	return int64(st.Bavail) * int64(st.Bsize), nil //nolint:gosec,unconvert // block counts fit int64
 }

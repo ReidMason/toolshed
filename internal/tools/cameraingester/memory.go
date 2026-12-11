@@ -3,6 +3,7 @@ package cameraingester
 import (
 	"context"
 	"io"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -12,9 +13,12 @@ import (
 type MemoryDirectory struct {
 	mu    sync.Mutex
 	files map[string][]byte
+	free  int64
 }
 
-func NewMemoryDirectory() *MemoryDirectory { return &MemoryDirectory{files: map[string][]byte{}} }
+func NewMemoryDirectory() *MemoryDirectory {
+	return &MemoryDirectory{files: map[string][]byte{}, free: math.MaxInt64}
+}
 
 func (d *MemoryDirectory) Put(_ context.Context, path string, r io.Reader) (int64, error) {
 	data, err := io.ReadAll(r)
@@ -36,6 +40,19 @@ func (d *MemoryDirectory) RemoveAll(_ context.Context, dir string) error {
 		}
 	}
 	return nil
+}
+
+// SetFreeSpace sets the bytes FreeSpace reports; it is unlimited by default.
+func (d *MemoryDirectory) SetFreeSpace(n int64) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.free = n
+}
+
+func (d *MemoryDirectory) FreeSpace(context.Context) (int64, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.free, nil
 }
 
 // Content returns the bytes stored at path.

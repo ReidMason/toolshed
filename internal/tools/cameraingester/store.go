@@ -15,6 +15,8 @@ type MediaDirectory interface {
 	Put(ctx context.Context, path string, r io.Reader) (size int64, err error)
 	// RemoveAll deletes every stored path under dir; a missing dir is not an error.
 	RemoveAll(ctx context.Context, dir string) error
+	// FreeSpace returns the bytes available for new Media.
+	FreeSpace(ctx context.Context) (int64, error)
 }
 
 // Repository holds Import metadata.
