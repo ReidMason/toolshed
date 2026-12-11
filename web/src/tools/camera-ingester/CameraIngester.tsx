@@ -48,6 +48,7 @@ function CardPicker() {
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+  const [importAnyway, setImportAnyway] = useState(false);
   const [progress, setProgress] = useState<Upload | null>(null);
 
   const run = useMutation({
@@ -55,10 +56,14 @@ function CardPicker() {
       const sizes = files.map(({ file }) => ({ size: file.size, loaded: 0 }));
       const paths = files.map(({ path }) => path);
       setProgress({ paths, files: sizes, current: 0 });
-      return uploadCard(files, (index, loaded) => {
-        sizes[index] = { ...sizes[index], loaded };
-        setProgress({ paths, files: [...sizes], current: index });
-      });
+      return uploadCard(
+        files,
+        (index, loaded) => {
+          sizes[index] = { ...sizes[index], loaded };
+          setProgress({ paths, files: [...sizes], current: index });
+        },
+        { importAnyway },
+      );
     },
     onSettled: async () => {
       setProgress(null);
@@ -101,6 +106,15 @@ function CardPicker() {
       >
         {run.isPending ? "Importing" : "Choose card folder"}
       </button>
+      <label className="flex min-h-11 items-center gap-2 text-sm text-slate-300">
+        <input
+          type="checkbox"
+          checked={importAnyway}
+          disabled={run.isPending}
+          onChange={(event) => setImportAnyway(event.target.checked)}
+        />
+        Import anyway (re-import files already stored)
+      </label>
       <input
         ref={input}
         type="file"
@@ -113,6 +127,9 @@ function CardPicker() {
       />
       {progress && <UploadProgress upload={progress} />}
       {run.error instanceof ImportRefusedError && <p className="text-red-400">{run.error.message}</p>}
+      {run.data && run.data.skipped > 0 && (
+        <p className="text-slate-400">{run.data.skipped} files already stored were skipped.</p>
+      )}
       {run.data && run.data.failed.length > 0 && (
         <p className="text-red-400">
           {run.data.failed.length} files failed verification, so the Import is incomplete. Do not format the card.

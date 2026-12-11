@@ -116,6 +116,13 @@ paths:
           description: The file's path relative to the card root
           schema:
             type: string
+        - name: modifiedAt
+          in: query
+          required: false
+          description: The file's modified time in Unix milliseconds, used to recognise it on a later Import
+          schema:
+            type: integer
+            format: int64
         - name: X-Content-SHA256
           in: header
           required: true
@@ -138,6 +145,47 @@ paths:
                 $ref: "#/components/schemas/UploadResult"
         "400":
           description: The path was empty, absolute or escapes the card root, or X-Content-SHA256 was missing or not a SHA-256 hex digest
+        "404":
+          description: No such Import
+  /api/camera-ingester/imports/{id}/media/check:
+    post:
+      operationId: checkMedia
+      summary: Ask whether a card file is already stored. A name, size and modified time match answers hash-needed until the content hash is sent; a hash match records the file as skipped on the Import
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path, size, modifiedAt]
+              properties:
+                path:
+                  type: string
+                size:
+                  type: integer
+                  format: int64
+                modifiedAt:
+                  type: integer
+                  format: int64
+                sha256:
+                  type: string
+                  description: Hex SHA-256 of the file, sent after a hash-needed answer
+      responses:
+        "200":
+          description: Whether to upload, send the hash, or skip the file
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [outcome]
+                properties:
+                  outcome:
+                    type: string
+                    enum: [upload, hash-needed, skipped]
+        "400":
+          description: The path was empty, absolute or escapes the card root
         "404":
           description: No such Import
   /api/camera-ingester/imports/{id}/complete:
@@ -452,7 +500,7 @@ components:
           format: date-time
     Import:
       type: object
-      required: [id, name, status, directory, createdAt, mediaCount, totalSize, byType, ignored, failedCount, failed]
+      required: [id, name, status, directory, createdAt, mediaCount, totalSize, byType, ignored, failedCount, failed, skippedCount, skipped]
       properties:
         id:
           type: string
@@ -498,6 +546,20 @@ components:
                 type: string
               reason:
                 type: string
+        skippedCount:
+          type: integer
+        skipped:
+          type: array
+          description: Files not imported because an identical file is already stored
+          items:
+            type: object
+            required: [path, size]
+            properties:
+              path:
+                type: string
+              size:
+                type: integer
+                format: int64
     UploadResult:
       type: object
       required: [outcome]

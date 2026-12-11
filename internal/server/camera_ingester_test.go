@@ -32,6 +32,10 @@ type importJSON struct {
 		Path   string `json:"path"`
 		Reason string `json:"reason"`
 	} `json:"failed"`
+	SkippedCount int `json:"skippedCount"`
+	Skipped      []struct {
+		Path string `json:"path"`
+	} `json:"skipped"`
 }
 
 func sha(content string) string {

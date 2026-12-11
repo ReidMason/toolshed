@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -50,6 +51,7 @@ func (t Tool) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /imports", t.startImport)
 	mux.HandleFunc("GET /imports", t.listImports)
 	mux.HandleFunc("GET /imports/{id}", t.getImport)
+	mux.HandleFunc("POST /imports/{id}/media/check", t.checkMedia)
 	mux.HandleFunc("PATCH /imports/{id}", t.renameImport)
 	mux.HandleFunc("DELETE /imports/{id}", t.deleteImport)
 	mux.HandleFunc("PUT /imports/{id}/media", t.uploadMedia)
@@ -57,17 +59,24 @@ func (t Tool) Register(mux *http.ServeMux) {
 }
 
 type importView struct {
-	ID          string         `json:"id"`
-	Name        string         `json:"name"`
-	Status      Status         `json:"status"`
-	Directory   string         `json:"directory"`
-	CreatedAt   time.Time      `json:"createdAt"`
-	MediaCount  int            `json:"mediaCount"`
-	TotalSize   int64          `json:"totalSize"`
-	ByType      map[string]int `json:"byType"`
-	Ignored     map[string]int `json:"ignored"`
-	FailedCount int            `json:"failedCount"`
-	Failed      []failedView   `json:"failed"`
+	ID           string         `json:"id"`
+	Name         string         `json:"name"`
+	Status       Status         `json:"status"`
+	Directory    string         `json:"directory"`
+	CreatedAt    time.Time      `json:"createdAt"`
+	MediaCount   int            `json:"mediaCount"`
+	TotalSize    int64          `json:"totalSize"`
+	ByType       map[string]int `json:"byType"`
+	Ignored      map[string]int `json:"ignored"`
+	FailedCount  int            `json:"failedCount"`
+	Failed       []failedView   `json:"failed"`
+	SkippedCount int            `json:"skippedCount"`
+	Skipped      []skippedView  `json:"skipped"`
+}
+
+type skippedView struct {
+	Path string `json:"path"`
+	Size int64  `json:"size"`
 }
 
 type failedView struct {
@@ -79,6 +88,7 @@ func viewOf(imp Import) importView {
 	v := importView{
 		ID: imp.ID, Name: imp.Name, Status: imp.Status, Directory: imp.Directory, CreatedAt: imp.CreatedAt,
 		ByType: map[string]int{}, Ignored: map[string]int{}, Failed: []failedView{},
+		Skipped: []skippedView{},
 	}
 	for _, m := range imp.Media {
 		if m.Status == MediaFailed {
@@ -90,6 +100,10 @@ func viewOf(imp Import) importView {
 		v.ByType[m.Type]++
 	}
 	v.FailedCount = len(v.Failed)
+	for _, f := range imp.Skipped {
+		v.Skipped = append(v.Skipped, skippedView{Path: f.Path, Size: f.Size})
+	}
+	v.SkippedCount = len(v.Skipped)
 	for _, f := range imp.Ignored {
 		v.Ignored[f.Reason]++
 	}
@@ -271,8 +285,10 @@ func (t Tool) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, "store media", err, "path", cardPath)
 		return
 	}
-	media := Media{Path: cardPath, Type: mediaType, Size: size, Status: MediaVerified}
-	if !strings.EqualFold(hex.EncodeToString(hasher.Sum(nil)), browserHash) {
+	serverHash := hex.EncodeToString(hasher.Sum(nil))
+	modifiedAt, _ := strconv.ParseInt(r.URL.Query().Get("modifiedAt"), 10, 64)
+	media := Media{Path: cardPath, Type: mediaType, Size: size, Status: MediaVerified, ModifiedAt: modifiedAt, Hash: serverHash}
+	if !strings.EqualFold(serverHash, browserHash) {
 		media.Status, media.Reason = MediaFailed, "hash mismatch"
 	}
 	if err := t.repo.RecordMedia(r.Context(), imp.ID, media); err != nil {
@@ -280,6 +296,67 @@ func (t Tool) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, uploadResult{Outcome: string(media.Status), Reason: media.Reason})
+}
+
+type checkRequest struct {
+	Path       string `json:"path"`
+	Size       int64  `json:"size"`
+	ModifiedAt int64  `json:"modifiedAt"`
+	SHA256     string `json:"sha256"`
+}
+
+// checkMedia decides whether a card file needs uploading: a stored file with the same
+// path, size and modified time is only skipped once its content hash also matches.
+func (t Tool) checkMedia(w http.ResponseWriter, r *http.Request) {
+	var req checkRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid request", http.StatusBadRequest)
+		return
+	}
+	cardPath, ok := cleanMediaPath(req.Path)
+	if !ok {
+		http.Error(w, "invalid path", http.StatusBadRequest)
+		return
+	}
+	id := r.PathValue("id")
+	imports, err := t.repo.List(r.Context())
+	if err != nil {
+		serverError(w, r, "list imports", err)
+		return
+	}
+	if !slices.ContainsFunc(imports, func(imp Import) bool { return imp.ID == id }) {
+		http.NotFound(w, r)
+		return
+	}
+	candidates := storedMatches(imports, id, cardPath, req.Size, req.ModifiedAt)
+	outcome := "upload"
+	switch {
+	case len(candidates) == 0:
+	case req.SHA256 == "":
+		outcome = "hash-needed"
+	case slices.ContainsFunc(candidates, func(m Media) bool { return strings.EqualFold(m.Hash, req.SHA256) }):
+		outcome = "skipped"
+		if err := t.repo.RecordSkipped(r.Context(), id, SkippedFile{Path: cardPath, Size: req.Size}); err != nil {
+			writeRepoError(w, r, "record skipped file", err)
+			return
+		}
+	}
+	httpx.WriteJSON(w, uploadResult{Outcome: outcome})
+}
+
+func storedMatches(imports []Import, exceptID, path string, size, modifiedAt int64) []Media {
+	var out []Media
+	for _, imp := range imports {
+		if imp.ID == exceptID {
+			continue
+		}
+		for _, m := range imp.Media {
+			if m.Status == MediaVerified && m.Path == path && m.Size == size && m.ModifiedAt == modifiedAt && m.Hash != "" {
+				out = append(out, m)
+			}
+		}
+	}
+	return out
 }
 
 func serverError(w http.ResponseWriter, r *http.Request, op string, err error, args ...any) {
