@@ -37,7 +37,7 @@ func openRepo(t *testing.T) *postgres.Repository {
 }
 
 func newImport(id string, at time.Time) cameraingester.Import {
-	return cameraingester.Import{ID: id, Directory: "unlabelled/" + id, Status: cameraingester.StatusImporting, CreatedAt: at}
+	return cameraingester.Import{ID: id, Name: id, Directory: "unlabelled/" + id, Status: cameraingester.StatusImporting, CreatedAt: at}
 }
 
 func TestImportRoundTripsWithMediaAndIgnoredFiles(t *testing.T) {
@@ -106,5 +106,34 @@ func TestUnknownImportIsNotFound(t *testing.T) {
 	}
 	if err := repo.RecordIgnored(ctx, "nope", cameraingester.IgnoredFile{Path: "a", Reason: "x"}); !errors.Is(err, cameraingester.ErrImportNotFound) {
 		t.Fatalf("record ignored err = %v", err)
+	}
+}
+
+func TestRenameAndDeleteImport(t *testing.T) {
+	repo := openRepo(t)
+	ctx := context.Background()
+	if err := repo.Create(ctx, newImport("i1", time.Now())); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.RecordMedia(ctx, "i1", cameraingester.Media{Path: "A.ARW", Type: "raw", Size: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Rename(ctx, "i1", "Wedding"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := repo.Get(ctx, "i1"); got.Name != "Wedding" {
+		t.Fatalf("name = %q", got.Name)
+	}
+	if err := repo.Delete(ctx, "i1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.Get(ctx, "i1"); !errors.Is(err, cameraingester.ErrImportNotFound) {
+		t.Fatalf("get after delete err = %v", err)
+	}
+	if err := repo.Rename(ctx, "i1", "x"); !errors.Is(err, cameraingester.ErrImportNotFound) {
+		t.Fatalf("rename err = %v", err)
+	}
+	if err := repo.Delete(ctx, "i1"); !errors.Is(err, cameraingester.ErrImportNotFound) {
+		t.Fatalf("delete err = %v", err)
 	}
 }

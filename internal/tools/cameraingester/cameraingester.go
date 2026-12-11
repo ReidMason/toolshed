@@ -4,9 +4,12 @@ package cameraingester
 import (
 	cryptorand "crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/ReidMason/toolshed/internal/httpx"
@@ -42,12 +45,15 @@ func (t Tool) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /imports", t.startImport)
 	mux.HandleFunc("GET /imports", t.listImports)
 	mux.HandleFunc("GET /imports/{id}", t.getImport)
+	mux.HandleFunc("PATCH /imports/{id}", t.renameImport)
+	mux.HandleFunc("DELETE /imports/{id}", t.deleteImport)
 	mux.HandleFunc("PUT /imports/{id}/media", t.uploadMedia)
 	mux.HandleFunc("POST /imports/{id}/complete", t.completeImport)
 }
 
 type importView struct {
 	ID         string         `json:"id"`
+	Name       string         `json:"name"`
 	Status     Status         `json:"status"`
 	Directory  string         `json:"directory"`
 	CreatedAt  time.Time      `json:"createdAt"`
@@ -59,7 +65,7 @@ type importView struct {
 
 func viewOf(imp Import) importView {
 	v := importView{
-		ID: imp.ID, Status: imp.Status, Directory: imp.Directory, CreatedAt: imp.CreatedAt,
+		ID: imp.ID, Name: imp.Name, Status: imp.Status, Directory: imp.Directory, CreatedAt: imp.CreatedAt,
 		MediaCount: len(imp.Media), ByType: map[string]int{}, Ignored: map[string]int{},
 	}
 	for _, m := range imp.Media {
@@ -74,9 +80,11 @@ func viewOf(imp Import) importView {
 
 func (t Tool) startImport(w http.ResponseWriter, r *http.Request) {
 	now := t.now().UTC()
+	stamp := now.Format("20060102-150405")
 	imp := Import{
 		ID:        newID(),
-		Directory: "unlabelled/" + now.Format("20060102-150405"),
+		Name:      stamp,
+		Directory: "unlabelled/" + stamp,
 		Status:    StatusImporting,
 		CreatedAt: now,
 	}
@@ -118,6 +126,47 @@ func (t Tool) completeImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.getImport(w, r)
+}
+
+func (t Tool) renameImport(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&body); err != nil {
+		http.Error(w, "expected JSON body", http.StatusBadRequest)
+		return
+	}
+	name := strings.TrimSpace(body.Name)
+	if name == "" {
+		http.Error(w, "name is required", http.StatusBadRequest)
+		return
+	}
+	if err := t.repo.Rename(r.Context(), r.PathValue("id"), name); err != nil {
+		writeRepoError(w, r, "rename import", err)
+		return
+	}
+	t.getImport(w, r)
+}
+
+func (t Tool) deleteImport(w http.ResponseWriter, r *http.Request) {
+	imp, err := t.repo.Get(r.Context(), r.PathValue("id"))
+	if err != nil {
+		writeRepoError(w, r, "get import", err)
+		return
+	}
+	if imp.Status != StatusComplete {
+		http.Error(w, "import is still active", http.StatusConflict)
+		return
+	}
+	if err := t.dir.RemoveAll(r.Context(), imp.Directory); err != nil {
+		serverError(w, r, "remove media", err, "directory", imp.Directory)
+		return
+	}
+	if err := t.repo.Delete(r.Context(), imp.ID); err != nil {
+		writeRepoError(w, r, "delete import", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 type uploadResult struct {

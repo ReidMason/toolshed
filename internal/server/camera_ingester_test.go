@@ -3,10 +3,12 @@ package server_test
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 type importJSON struct {
 	ID         string         `json:"id"`
 	Status     string         `json:"status"`
+	Name       string         `json:"name"`
 	Directory  string         `json:"directory"`
 	CreatedAt  time.Time      `json:"createdAt"`
 	MediaCount int            `json:"mediaCount"`
@@ -218,5 +221,92 @@ func TestUnknownImportIsNotFound(t *testing.T) {
 	}
 	if resp, _ := uploadMedia(t, srv, "nope", "A.ARW", "x"); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("upload status = %d", resp.StatusCode)
+	}
+}
+
+func sendIngester(t *testing.T, srv *httptest.Server, method, path, body string) (*http.Response, string) {
+	t.Helper()
+	req, err := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp, string(b)
+}
+
+func TestRenamingAnImportIsShownInDetailAndList(t *testing.T) {
+	srv, dir := newIngesterServer(t)
+	imp := startImport(t, srv)
+	uploadMedia(t, srv, imp.ID, "DCIM/A.ARW", "1")
+	if imp.Name != "20260304-050707" {
+		t.Fatalf("default name = %q", imp.Name)
+	}
+
+	resp, body := sendIngester(t, srv, http.MethodPatch, "/api/camera-ingester/imports/"+imp.ID, `{"name":"  Wedding day "}`)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(body, `"name":"Wedding day"`) {
+		t.Fatalf("status = %d body = %s", resp.StatusCode, body)
+	}
+	if got := getImport(t, srv, imp.ID); got.Name != "Wedding day" || got.MediaCount != 1 {
+		t.Fatalf("detail = %+v", got)
+	}
+	_, listBody := get(t, srv, "/api/camera-ingester/imports")
+	if !strings.Contains(listBody, `"name":"Wedding day"`) {
+		t.Fatalf("list = %s", listBody)
+	}
+	if _, ok := dir.Content("unlabelled/20260304-050707/DCIM/A.ARW"); !ok {
+		t.Fatal("rename moved stored Media")
+	}
+}
+
+func TestRenameRejectsBlankNamesAndUnknownImports(t *testing.T) {
+	srv, _ := newIngesterServer(t)
+	imp := startImport(t, srv)
+	if resp, _ := sendIngester(t, srv, http.MethodPatch, "/api/camera-ingester/imports/"+imp.ID, `{"name":"  "}`); resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("blank status = %d", resp.StatusCode)
+	}
+	if resp, _ := sendIngester(t, srv, http.MethodPatch, "/api/camera-ingester/imports/nope", `{"name":"x"}`); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown status = %d", resp.StatusCode)
+	}
+}
+
+func TestDeletingACompleteImportRemovesItsRecordAndStoredMedia(t *testing.T) {
+	srv, dir := newIngesterServer(t)
+	imp := startImport(t, srv)
+	uploadMedia(t, srv, imp.ID, "DCIM/A.ARW", "1")
+	uploadMedia(t, srv, imp.ID, "DCIM/B.JPG", "2")
+	completeImport(t, srv, imp.ID)
+
+	if resp, _ := sendIngester(t, srv, http.MethodDelete, "/api/camera-ingester/imports/"+imp.ID, ""); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	if paths := dir.Paths(); len(paths) != 0 {
+		t.Fatalf("stored %v", paths)
+	}
+	if resp, _ := get(t, srv, "/api/camera-ingester/imports/"+imp.ID); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("detail status = %d", resp.StatusCode)
+	}
+	if resp, _ := sendIngester(t, srv, http.MethodDelete, "/api/camera-ingester/imports/"+imp.ID, ""); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("second delete status = %d", resp.StatusCode)
+	}
+}
+
+func TestDeletingAnActiveImportIsRefused(t *testing.T) {
+	srv, dir := newIngesterServer(t)
+	imp := startImport(t, srv)
+	uploadMedia(t, srv, imp.ID, "DCIM/A.ARW", "1")
+
+	if resp, _ := sendIngester(t, srv, http.MethodDelete, "/api/camera-ingester/imports/"+imp.ID, ""); resp.StatusCode != http.StatusConflict {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	if len(dir.Paths()) != 1 {
+		t.Fatalf("stored %v", dir.Paths())
+	}
+	if got := getImport(t, srv, imp.ID); got.ID != imp.ID {
+		t.Fatalf("import gone: %+v", got)
 	}
 }
