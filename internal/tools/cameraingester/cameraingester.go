@@ -464,8 +464,6 @@ type checkRequest struct {
 	SHA256     string `json:"sha256"`
 }
 
-// checkMedia decides whether a card file needs uploading: a stored file with the same
-// path, size and modified time is only skipped once its content hash also matches.
 func (t Tool) checkMedia(w http.ResponseWriter, r *http.Request) {
 	var req checkRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {

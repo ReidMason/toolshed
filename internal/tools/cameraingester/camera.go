@@ -99,7 +99,6 @@ func (t Tool) renameCamera(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, cameraViewOf(c))
 }
 
-// uniqueDirectory slugs the name into a folder that no other Camera uses, so renaming never moves storage.
 func uniqueDirectory(name, id string, existing []Camera) string {
 	slug := slugify(name)
 	for _, c := range existing {
@@ -167,7 +166,6 @@ func findCamera(cameras []Camera, match func(Camera) bool) *Camera {
 	return nil
 }
 
-// headCapture keeps the first exifHeadMaxSize bytes written to it.
 type headCapture struct{ buf bytes.Buffer }
 
 func (h *headCapture) Write(p []byte) (int, error) {
@@ -177,7 +175,6 @@ func (h *headCapture) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// learnSerial attaches the photo's body serial to the Import's Camera if that Camera has none yet.
 func (t Tool) learnSerial(r *http.Request, imp Import, head []byte) {
 	if imp.CameraID == "" {
 		return
@@ -241,7 +238,6 @@ func (t Tool) relabelImport(w http.ResponseWriter, r *http.Request) {
 	t.writeView(w, r, imp)
 }
 
-// cameraDirectory resolves the storage folder for a Camera id, or unlabelled when empty.
 func (t Tool) cameraDirectory(w http.ResponseWriter, r *http.Request, cameraID string) (string, bool) {
 	if cameraID == "" {
 		return unlabelledDirectory, true

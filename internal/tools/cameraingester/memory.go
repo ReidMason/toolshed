@@ -84,7 +84,6 @@ func (d *MemoryDirectory) RemoveAll(_ context.Context, dir string) error {
 	return nil
 }
 
-// SetFreeSpace sets the bytes FreeSpace reports; it is unlimited by default.
 func (d *MemoryDirectory) SetFreeSpace(n int64) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -97,7 +96,6 @@ func (d *MemoryDirectory) FreeSpace(context.Context) (int64, error) {
 	return d.free, nil
 }
 
-// Content returns the bytes stored at path.
 func (d *MemoryDirectory) Content(path string) ([]byte, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -105,7 +103,6 @@ func (d *MemoryDirectory) Content(path string) ([]byte, bool) {
 	return data, ok
 }
 
-// Paths lists every stored path in sorted order.
 func (d *MemoryDirectory) Paths() []string {
 	d.mu.Lock()
 	defer d.mu.Unlock()

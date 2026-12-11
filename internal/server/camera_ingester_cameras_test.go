@@ -83,7 +83,6 @@ func relabel(t *testing.T, srv *httptest.Server, importID string, cameraID *stri
 	return resp, imp
 }
 
-// exifTIFF builds a minimal little-endian TIFF whose Exif IFD holds BodySerialNumber.
 func exifTIFF(serial string) []byte {
 	le := binary.LittleEndian
 	var b bytes.Buffer

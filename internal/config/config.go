@@ -18,7 +18,7 @@ type Config struct {
 	DatabaseURL string
 	// S3 is nil when S3_ENDPOINT is unset, in which case Files are kept in memory.
 	S3 *files.S3Config
-	// MediaDir is the directory Camera Ingester Media is stored in; empty means in-memory storage.
+	// MediaDir empty means Media is kept in memory.
 	MediaDir string
 }
 

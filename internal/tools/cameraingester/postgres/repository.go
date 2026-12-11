@@ -43,7 +43,6 @@ func Open(ctx context.Context, url string) (*Repository, error) {
 	return &Repository{pool: pool}, nil
 }
 
-// Close releases the connection pool.
 func (r *Repository) Close() { r.pool.Close() }
 
 func migrate(ctx context.Context, pool *pgxpool.Pool) error {
@@ -102,7 +101,6 @@ func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	return nil
 }
 
-// Create stores the Import.
 func (r *Repository) Create(ctx context.Context, imp cameraingester.Import) error {
 	_, err := r.pool.Exec(ctx,
 		"INSERT INTO camera_ingester_imports (id, name, directory, status, created_at, camera_id) VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''))",
@@ -110,7 +108,6 @@ func (r *Repository) Create(ctx context.Context, imp cameraingester.Import) erro
 	return err
 }
 
-// Get returns the Import with its Media and ignored files, or cameraingester.ErrImportNotFound.
 func (r *Repository) Get(ctx context.Context, id string) (cameraingester.Import, error) {
 	imports, err := r.load(ctx, "WHERE id = $1", id)
 	if err != nil {
@@ -122,7 +119,6 @@ func (r *Repository) Get(ctx context.Context, id string) (cameraingester.Import,
 	return imports[0], nil
 }
 
-// List returns every Import with its Media and ignored files, newest first.
 func (r *Repository) List(ctx context.Context) ([]cameraingester.Import, error) {
 	return r.load(ctx, "")
 }
@@ -213,7 +209,6 @@ func (r *Repository) load(ctx context.Context, where string, args ...any) ([]cam
 	return imports, skippedRows.Err()
 }
 
-// RecordMedia stores or replaces the Media at m.Path.
 func (r *Repository) RecordMedia(ctx context.Context, id string, m cameraingester.Media) error {
 	return r.record(ctx, id,
 		"INSERT INTO camera_ingester_media (import_id, path, type, size, status, reason, modified_at, hash) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) "+
@@ -222,7 +217,6 @@ func (r *Repository) RecordMedia(ctx context.Context, id string, m cameraingeste
 		id, m.Path, m.Type, m.Size, string(m.Status), m.Reason, m.ModifiedAt, m.Hash)
 }
 
-// RecordIgnored stores or replaces the ignored file at f.Path.
 func (r *Repository) RecordIgnored(ctx context.Context, id string, f cameraingester.IgnoredFile) error {
 	return r.record(ctx, id,
 		"INSERT INTO camera_ingester_ignored (import_id, path, reason) VALUES ($1, $2, $3) "+
@@ -230,7 +224,6 @@ func (r *Repository) RecordIgnored(ctx context.Context, id string, f camerainges
 		id, f.Path, f.Reason)
 }
 
-// RecordSkipped stores or replaces the skipped file at f.Path.
 func (r *Repository) RecordSkipped(ctx context.Context, id string, f cameraingester.SkippedFile) error {
 	return r.record(ctx, id,
 		"INSERT INTO camera_ingester_skipped (import_id, path, size) VALUES ($1, $2, $3) "+
@@ -249,7 +242,6 @@ func (r *Repository) record(ctx context.Context, id, query string, args ...any) 
 	return nil
 }
 
-// Complete marks the Import complete, or returns cameraingester.ErrImportNotFound.
 func (r *Repository) Complete(ctx context.Context, id string) error {
 	tag, err := r.pool.Exec(ctx, "UPDATE camera_ingester_imports SET status = $2 WHERE id = $1", id, string(cameraingester.StatusComplete))
 	if err != nil {
@@ -261,12 +253,10 @@ func (r *Repository) Complete(ctx context.Context, id string) error {
 	return nil
 }
 
-// Rename sets the Import's name, or returns cameraingester.ErrImportNotFound.
 func (r *Repository) Rename(ctx context.Context, id, name string) error {
 	return r.affectOne(ctx, "UPDATE camera_ingester_imports SET name = $2 WHERE id = $1", id, name)
 }
 
-// Delete removes the Import with its Media and ignored files, or returns cameraingester.ErrImportNotFound.
 func (r *Repository) Delete(ctx context.Context, id string) error {
 	return r.affectOne(ctx, "DELETE FROM camera_ingester_imports WHERE id = $1", id)
 }
@@ -282,7 +272,6 @@ func (r *Repository) affectOne(ctx context.Context, query string, args ...any) e
 	return nil
 }
 
-// SetImportCamera relabels the Import and records its new directory, or returns cameraingester.ErrImportNotFound.
 func (r *Repository) SetImportCamera(ctx context.Context, id, cameraID, directory string) error {
 	err := r.affectOne(ctx, "UPDATE camera_ingester_imports SET camera_id = NULLIF($2, ''), directory = $3 WHERE id = $1", id, cameraID, directory)
 	var pgErr *pgconn.PgError
@@ -292,7 +281,6 @@ func (r *Repository) SetImportCamera(ctx context.Context, id, cameraID, director
 	return err
 }
 
-// CreateCamera stores the Camera.
 func (r *Repository) CreateCamera(ctx context.Context, c cameraingester.Camera) error {
 	_, err := r.pool.Exec(ctx,
 		"INSERT INTO camera_ingester_cameras (id, name, directory, serials, layouts) VALUES ($1, $2, $3, $4, $5)",
@@ -309,7 +297,6 @@ func nonNil(s []string) []string {
 
 const cameraColumns = "SELECT id, name, directory, serials, layouts FROM camera_ingester_cameras"
 
-// ListCameras returns every Camera in creation order.
 func (r *Repository) ListCameras(ctx context.Context) ([]cameraingester.Camera, error) {
 	rows, err := r.pool.Query(ctx, cameraColumns+" ORDER BY seq")
 	if err != nil {
@@ -327,7 +314,6 @@ func (r *Repository) ListCameras(ctx context.Context) ([]cameraingester.Camera, 
 	return cameras, rows.Err()
 }
 
-// GetCamera returns the Camera, or cameraingester.ErrCameraNotFound.
 func (r *Repository) GetCamera(ctx context.Context, id string) (cameraingester.Camera, error) {
 	var c cameraingester.Camera
 	err := r.pool.QueryRow(ctx, cameraColumns+" WHERE id = $1", id).Scan(&c.ID, &c.Name, &c.Directory, &c.Serials, &c.Layouts)
@@ -337,17 +323,14 @@ func (r *Repository) GetCamera(ctx context.Context, id string) (cameraingester.C
 	return c, err
 }
 
-// RenameCamera sets the Camera's name, or returns cameraingester.ErrCameraNotFound.
 func (r *Repository) RenameCamera(ctx context.Context, id, name string) error {
 	return r.updateCamera(ctx, "UPDATE camera_ingester_cameras SET name = $2 WHERE id = $1", id, name)
 }
 
-// AddCameraSerial attaches a body serial unless already present.
 func (r *Repository) AddCameraSerial(ctx context.Context, id, serial string) error {
 	return r.updateCamera(ctx, "UPDATE camera_ingester_cameras SET serials = CASE WHEN $2 = ANY(serials) THEN serials ELSE array_append(serials, $2) END WHERE id = $1", id, serial)
 }
 
-// AddCameraLayout attaches a layout signature unless already present.
 func (r *Repository) AddCameraLayout(ctx context.Context, id, signature string) error {
 	return r.updateCamera(ctx, "UPDATE camera_ingester_cameras SET layouts = CASE WHEN $2 = ANY(layouts) THEN layouts ELSE array_append(layouts, $2) END WHERE id = $1", id, signature)
 }
