@@ -14,6 +14,89 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+  /api/camera-ingester/imports:
+    get:
+      operationId: listImports
+      summary: List Imports, newest first
+      responses:
+        "200":
+          description: All Imports
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Import"
+    post:
+      operationId: startImport
+      summary: Start an Import; Media is then uploaded into it
+      responses:
+        "201":
+          description: The new Import, stored under unlabelled/<import timestamp>
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Import"
+  /api/camera-ingester/imports/{id}:
+    get:
+      operationId: getImport
+      summary: Get an Import with counts by type, size and status
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "200":
+          description: The Import
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Import"
+        "404":
+          description: No such Import
+  /api/camera-ingester/imports/{id}/media:
+    put:
+      operationId: uploadMedia
+      summary: Upload one card file; unsupported, thumbnail and proxy files are ignored, not stored
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+        - name: path
+          in: query
+          required: true
+          description: The file's path relative to the card root
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: Whether the file was stored or ignored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadResult"
+        "400":
+          description: The path was empty, absolute or escapes the card root
+        "404":
+          description: No such Import
+  /api/camera-ingester/imports/{id}/complete:
+    post:
+      operationId: completeImport
+      summary: Mark an Import complete
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "200":
+          description: The completed Import
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Import"
+        "404":
+          description: No such Import
   /api/files/bundles:
     get:
       operationId: listBundles
@@ -261,6 +344,12 @@ paths:
           description: No such Snippet
 components:
   parameters:
+    ImportId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
     BundleId:
       name: id
       in: path
@@ -301,6 +390,46 @@ components:
         createdAt:
           type: string
           format: date-time
+    Import:
+      type: object
+      required: [id, status, directory, createdAt, mediaCount, totalSize, byType, ignored]
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [importing, complete]
+        directory:
+          type: string
+          description: Where the Import's Media is stored, relative to the media directory
+        createdAt:
+          type: string
+          format: date-time
+        mediaCount:
+          type: integer
+        totalSize:
+          type: integer
+          format: int64
+          description: Total size of stored Media in bytes
+        byType:
+          type: object
+          description: Stored Media counts keyed by type (raw, jpeg, hif, mp4, mov, xml, image, video)
+          additionalProperties:
+            type: integer
+        ignored:
+          type: object
+          description: Ignored file counts keyed by reason (unsupported, thumbnail, proxy)
+          additionalProperties:
+            type: integer
+    UploadResult:
+      type: object
+      required: [outcome]
+      properties:
+        outcome:
+          type: string
+          enum: [stored, ignored]
+        reason:
+          type: string
     Health:
       type: object
       required: [status, version]

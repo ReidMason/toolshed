@@ -28,5 +28,6 @@ Or run the container image on port 8080.
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | | Credentials; required with `S3_ENDPOINT` |
 | `S3_REGION` | | Optional region |
 | `S3_USE_SSL` | `false` | `true` to use https |
+| `MEDIA_DIR` | unset | Directory Camera Ingester Media is stored in (mount a volume here); unset keeps Media in memory |
 
 There is no in-app authentication.

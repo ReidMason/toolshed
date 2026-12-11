@@ -15,8 +15,19 @@ export async function createSnippet(request: APIRequestContext, name: string, co
   return ((await response.json()) as { id: string }).id;
 }
 
-export async function seedWorstCaseData(request: APIRequestContext): Promise<{ bundleId: string; snippetId: string }> {
+async function createImport(request: APIRequestContext, path = "DCIM/100MSDCF/DSC00001.ARW"): Promise<string> {
+  const started = await request.post("/api/camera-ingester/imports");
+  const { id } = (await started.json()) as { id: string };
+  await request.put(`/api/camera-ingester/imports/${id}/media`, { params: { path }, data: Buffer.from("raw") });
+  await request.put(`/api/camera-ingester/imports/${id}/media`, { params: { path: "MISC/notes.txt" }, data: Buffer.from("x") });
+  return id;
+}
+
+export async function seedWorstCaseData(
+  request: APIRequestContext,
+): Promise<{ bundleId: string; snippetId: string; importId: string }> {
   return {
+    importId: await createImport(request, `${"deeply/nested/directory/".repeat(8)}${"very-long-file-name-".repeat(6)}.ARW`),
     bundleId: await createBundle(request, `${longName}bundle`, longPath),
     snippetId: await createSnippet(
       request,

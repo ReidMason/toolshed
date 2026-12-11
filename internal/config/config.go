@@ -18,6 +18,8 @@ type Config struct {
 	DatabaseURL string
 	// S3 is nil when S3_ENDPOINT is unset, in which case Files are kept in memory.
 	S3 *files.S3Config
+	// MediaDir is the directory Camera Ingester Media is stored in; empty means in-memory storage.
+	MediaDir string
 }
 
 const defaultListenAddr = ":8080"
@@ -45,6 +47,7 @@ func Load(getenv func(string) string) (Config, error) {
 		cfg.LogFormat = v
 	}
 	cfg.DatabaseURL = getenv("DATABASE_URL")
+	cfg.MediaDir = getenv("MEDIA_DIR")
 	if v := getenv("S3_ENDPOINT"); v != "" {
 		s3 := files.S3Config{Endpoint: v, Bucket: getenv("S3_BUCKET"), AccessKey: getenv("S3_ACCESS_KEY"),
 			SecretKey: getenv("S3_SECRET_KEY"), Region: getenv("S3_REGION")}

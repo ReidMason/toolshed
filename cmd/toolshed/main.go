@@ -12,6 +12,8 @@ import (
 
 	"github.com/ReidMason/toolshed/internal/config"
 	"github.com/ReidMason/toolshed/internal/server"
+	"github.com/ReidMason/toolshed/internal/tools/cameraingester"
+	ingesterpg "github.com/ReidMason/toolshed/internal/tools/cameraingester/postgres"
 	"github.com/ReidMason/toolshed/internal/tools/files"
 	"github.com/ReidMason/toolshed/internal/tools/files/postgres"
 	"github.com/ReidMason/toolshed/internal/tools/snippets"
@@ -49,6 +51,7 @@ func run() error {
 
 	var repo files.Repository
 	var snippetRepo snippets.Repository
+	var importRepo cameraingester.Repository
 	if cfg.DatabaseURL != "" {
 		pg, err := postgres.Open(ctx, cfg.DatabaseURL)
 		if err != nil {
@@ -63,8 +66,15 @@ func run() error {
 		}
 		defer snippetsPG.Close()
 		snippetRepo = snippetsPG
+
+		ingesterPG, err := ingesterpg.Open(ctx, cfg.DatabaseURL)
+		if err != nil {
+			return err
+		}
+		defer ingesterPG.Close()
+		importRepo = ingesterPG
 	} else {
-		logger.Warn("DATABASE_URL not set, Bundles and Snippets are kept in memory and lost on restart")
+		logger.Warn("DATABASE_URL not set, Bundles, Snippets and Imports are kept in memory and lost on restart")
 	}
 
 	var store files.ObjectStore
@@ -78,11 +88,22 @@ func run() error {
 		logger.Warn("S3_ENDPOINT not set, Files are kept in memory and lost on restart")
 	}
 
+	var mediaDir cameraingester.MediaDirectory
+	if cfg.MediaDir != "" {
+		dir, err := cameraingester.NewFilesystemDirectory(cfg.MediaDir)
+		if err != nil {
+			return err
+		}
+		mediaDir = dir
+	} else {
+		logger.Warn("MEDIA_DIR not set, Media is kept in memory and lost on restart")
+	}
+
 	handler, cleanup, err := server.New(ctx, server.Config{
 		Logger:  logger,
 		Assets:  web.Assets(),
 		Version: version,
-		Tools:   server.DefaultTools(repo, store, snippetRepo),
+		Tools:   server.DefaultTools(repo, store, snippetRepo, importRepo, mediaDir),
 	})
 	if err != nil {
 		return err

@@ -1,0 +1,134 @@
+package cameraingester
+
+import (
+	"context"
+	"io"
+	"slices"
+	"sync"
+)
+
+// MemoryDirectory is an in-memory MediaDirectory for tests and local runs.
+type MemoryDirectory struct {
+	mu    sync.Mutex
+	files map[string][]byte
+}
+
+func NewMemoryDirectory() *MemoryDirectory { return &MemoryDirectory{files: map[string][]byte{}} }
+
+func (d *MemoryDirectory) Put(_ context.Context, path string, r io.Reader) (int64, error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return 0, err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.files[path] = data
+	return int64(len(data)), nil
+}
+
+// Content returns the bytes stored at path.
+func (d *MemoryDirectory) Content(path string) ([]byte, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	data, ok := d.files[path]
+	return data, ok
+}
+
+// Paths lists every stored path in sorted order.
+func (d *MemoryDirectory) Paths() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	out := make([]string, 0, len(d.files))
+	for p := range d.files {
+		out = append(out, p)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// MemoryRepository is an in-memory Repository for tests and local runs.
+type MemoryRepository struct {
+	mu      sync.Mutex
+	imports []Import
+}
+
+func NewMemoryRepository() *MemoryRepository { return &MemoryRepository{} }
+
+func (r *MemoryRepository) Create(_ context.Context, imp Import) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.imports = append(r.imports, imp)
+	return nil
+}
+
+func (r *MemoryRepository) List(context.Context) ([]Import, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]Import, len(r.imports))
+	for i, imp := range r.imports {
+		out[i] = clone(imp)
+	}
+	slices.Reverse(out)
+	slices.SortStableFunc(out, func(a, b Import) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	return out, nil
+}
+
+func (r *MemoryRepository) Get(_ context.Context, id string) (Import, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	imp, err := r.find(id)
+	if err != nil {
+		return Import{}, err
+	}
+	return clone(*imp), nil
+}
+
+func (r *MemoryRepository) RecordMedia(_ context.Context, id string, m Media) error {
+	return r.update(id, func(imp *Import) {
+		if i := slices.IndexFunc(imp.Media, func(e Media) bool { return e.Path == m.Path }); i >= 0 {
+			imp.Media[i] = m
+			return
+		}
+		imp.Media = append(imp.Media, m)
+	})
+}
+
+func (r *MemoryRepository) RecordIgnored(_ context.Context, id string, f IgnoredFile) error {
+	return r.update(id, func(imp *Import) {
+		if i := slices.IndexFunc(imp.Ignored, func(e IgnoredFile) bool { return e.Path == f.Path }); i >= 0 {
+			imp.Ignored[i] = f
+			return
+		}
+		imp.Ignored = append(imp.Ignored, f)
+	})
+}
+
+func (r *MemoryRepository) Complete(_ context.Context, id string) error {
+	return r.update(id, func(imp *Import) { imp.Status = StatusComplete })
+}
+
+func (r *MemoryRepository) update(id string, fn func(*Import)) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	imp, err := r.find(id)
+	if err != nil {
+		return err
+	}
+	fn(imp)
+	return nil
+}
+
+func (r *MemoryRepository) find(id string) (*Import, error) {
+	for i := range r.imports {
+		if r.imports[i].ID == id {
+			return &r.imports[i], nil
+		}
+	}
+	return nil, ErrImportNotFound
+}
+
+func clone(imp Import) Import {
+	imp.Media = slices.Clone(imp.Media)
+	imp.Ignored = slices.Clone(imp.Ignored)
+	return imp
+}

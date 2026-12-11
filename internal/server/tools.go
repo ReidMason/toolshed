@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 
+	"github.com/ReidMason/toolshed/internal/tools/cameraingester"
 	"github.com/ReidMason/toolshed/internal/tools/files"
 	"github.com/ReidMason/toolshed/internal/tools/snippets"
 )
@@ -15,7 +16,7 @@ type Tool interface {
 
 // DefaultTools returns the backend tools shipped with the application.
 // A nil repository or store falls back to in-memory storage.
-func DefaultTools(repo files.Repository, store files.ObjectStore, snippetRepo snippets.Repository) []Tool {
+func DefaultTools(repo files.Repository, store files.ObjectStore, snippetRepo snippets.Repository, importRepo cameraingester.Repository, mediaDir cameraingester.MediaDirectory) []Tool {
 	if repo == nil {
 		repo = files.NewMemoryRepository()
 	}
@@ -25,9 +26,16 @@ func DefaultTools(repo files.Repository, store files.ObjectStore, snippetRepo sn
 	if snippetRepo == nil {
 		snippetRepo = snippets.NewMemoryRepository()
 	}
+	if importRepo == nil {
+		importRepo = cameraingester.NewMemoryRepository()
+	}
+	if mediaDir == nil {
+		mediaDir = cameraingester.NewMemoryDirectory()
+	}
 	return []Tool{
 		files.New(store, repo),
 		snippets.New(snippetRepo),
+		cameraingester.New(mediaDir, importRepo),
 	}
 }
 
