@@ -178,7 +178,7 @@ for (const width of widths) {
       await page.getByLabel("Name for this Import's Camera").fill(`A7 IV ${width}`);
       await expectFits(page);
       await page.getByRole("button", { name: "Import", exact: true }).click();
-      await expect(page.getByRole("link", { name: new RegExp(`^A7 IV ${width}`) }).first()).toBeVisible();
+      await expect(page.getByRole("link", { name: new RegExp(`A7 IV ${width}`) }).first()).toBeVisible();
       await expect(page.getByText("2 Media").first()).toBeVisible();
       await expectFits(page);
     });

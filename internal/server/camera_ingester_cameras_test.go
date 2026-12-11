@@ -67,6 +67,9 @@ func listCameras(t *testing.T, srv *httptest.Server) []cameraJSON {
 func startImportWith(t *testing.T, srv *httptest.Server, body map[string]string) (*http.Response, importJSON) {
 	t.Helper()
 	resp, raw := sendJSON(t, srv, http.MethodPost, "/imports", body)
+	if resp.StatusCode == http.StatusConflict {
+		t.Fatalf("start import refused: %s", raw)
+	}
 	var imp importJSON
 	_ = json.Unmarshal(raw, &imp)
 	return resp, imp
@@ -74,7 +77,7 @@ func startImportWith(t *testing.T, srv *httptest.Server, body map[string]string)
 
 func relabel(t *testing.T, srv *httptest.Server, importID string, cameraID *string) (*http.Response, importJSON) {
 	t.Helper()
-	resp, raw := sendJSON(t, srv, http.MethodPatch, "/imports/"+importID, map[string]*string{"cameraId": cameraID})
+	resp, raw := sendJSON(t, srv, http.MethodPut, "/imports/"+importID+"/camera", map[string]*string{"cameraId": cameraID})
 	var imp importJSON
 	_ = json.Unmarshal(raw, &imp)
 	return resp, imp
@@ -172,6 +175,7 @@ func TestCamerasWithTheSameNameGetSeparateDirectories(t *testing.T) {
 	a := createCamera(t, srv, "A7")
 	b := createCamera(t, srv, "A7")
 	_, ia := startImportWith(t, srv, map[string]string{"cameraId": a.ID})
+	completeImport(t, srv, ia.ID)
 	_, ib := startImportWith(t, srv, map[string]string{"cameraId": b.ID})
 	if strings.SplitN(ia.Directory, "/", 2)[0] == strings.SplitN(ib.Directory, "/", 2)[0] {
 		t.Fatalf("directories %q and %q share a camera folder", ia.Directory, ib.Directory)
@@ -236,11 +240,12 @@ func TestPhotosWithoutExifAndUnlabelledImportsLearnNothing(t *testing.T) {
 	srv, _ := newIngesterServer(t)
 	cam := createCamera(t, srv, "A7 IV")
 	_, labelled := startImportWith(t, srv, map[string]string{"cameraId": cam.ID})
-	unlabelled := startImport(t, srv)
 
-	if resp, outcome := uploadMedia(t, srv, labelled.ID, "DCIM/A.JPG", "not an image"); resp.StatusCode != http.StatusOK || outcome != "stored" {
+	if resp, outcome := uploadMedia(t, srv, labelled.ID, "DCIM/A.JPG", "not an image"); resp.StatusCode != http.StatusOK || outcome != "verified" {
 		t.Fatalf("status = %d outcome = %q", resp.StatusCode, outcome)
 	}
+	completeImport(t, srv, labelled.ID)
+	unlabelled := startImport(t, srv)
 	uploadMedia(t, srv, unlabelled.ID, "DCIM/B.JPG", string(exifJPEG("SN-1")))
 
 	if got := listCameras(t, srv); len(got[0].Serials) != 0 {
@@ -267,7 +272,8 @@ func TestSerialMatchWinsOverLayoutMatch(t *testing.T) {
 	srv, _ := newIngesterServer(t)
 	byLayout := createCamera(t, srv, "Old")
 	bySerial := createCamera(t, srv, "New")
-	startImportWith(t, srv, map[string]string{"cameraId": byLayout.ID, "layoutSignature": "L"})
+	_, first := startImportWith(t, srv, map[string]string{"cameraId": byLayout.ID, "layoutSignature": "L"})
+	completeImport(t, srv, first.ID)
 	_, imp := startImportWith(t, srv, map[string]string{"cameraId": bySerial.ID})
 	uploadMedia(t, srv, imp.ID, "DCIM/A.JPG", string(exifJPEG("SN-7")))
 

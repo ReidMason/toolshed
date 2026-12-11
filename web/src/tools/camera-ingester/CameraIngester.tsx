@@ -9,7 +9,7 @@ import { ImportStats, StatusBadge } from "@/tools/camera-ingester/ImportSummary"
 import { type CardFile, type DropEntry, collectDropped, pickedCardFiles } from "@/tools/camera-ingester/lib/cardFiles";
 import { exifHeadBytes, firstPhoto, layoutSignature } from "@/tools/camera-ingester/lib/cameras";
 import { camerasKey, importsKey } from "@/tools/camera-ingester/lib/queryKeys";
-import { uploadCard } from "@/tools/camera-ingester/lib/uploadCard";
+import { ImportRefusedError, uploadCard } from "@/tools/camera-ingester/lib/uploadCard";
 
 interface StagedCard {
   files: CardFile[];
@@ -41,7 +41,7 @@ function CardPicker() {
         cameraId = data.id;
       }
       const label = { cameraId: cameraId || undefined, layoutSignature: card.signature };
-      await uploadCard(card.files, label, (done) => setProgress({ done, total: card.files.length }));
+      return uploadCard(card.files, label, (done) => setProgress({ done, total: card.files.length }));
     },
     onSuccess: () => setStaged(null),
     onSettled: async () => {
@@ -161,7 +161,15 @@ function CardPicker() {
           </p>
         </div>
       )}
-      {run.isError && <p className="text-red-400">Import failed. The Media already uploaded is kept in the Import.</p>}
+      {run.error instanceof ImportRefusedError && <p className="text-red-400">{run.error.message}</p>}
+      {run.data && run.data.failed.length > 0 && (
+        <p className="text-red-400">
+          {run.data.failed.length} files failed verification, so the Import is incomplete. Do not format the card.
+        </p>
+      )}
+      {run.isError && !(run.error instanceof ImportRefusedError) && (
+        <p className="text-red-400">Import failed. The Media already uploaded is kept in the Import.</p>
+      )}
     </div>
   );
 }
@@ -201,7 +209,8 @@ function ImportList() {
                 className="flex min-h-11 min-w-0 flex-col gap-1 px-4 py-3"
               >
                 <span className="flex min-w-0 items-center gap-3">
-                  <span className="min-w-0 flex-1 truncate font-medium">{imp.cameraName ?? "Unlabelled"}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium">{imp.name}</span>
+                  <span className="shrink-0 text-sm text-slate-400">{imp.cameraName ?? "Unlabelled"}</span>
                   <StatusBadge status={imp.status} />
                 </span>
                 <ImportStats imp={imp} />

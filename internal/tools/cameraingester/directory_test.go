@@ -40,6 +40,17 @@ func TestFilesystemDirectoryCannotWriteOutsideItsRoot(t *testing.T) {
 	}
 }
 
+func TestFilesystemDirectoryReportsFreeSpace(t *testing.T) {
+	dir, err := cameraingester.NewFilesystemDirectory(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	free, err := dir.FreeSpace(context.Background())
+	if err != nil || free <= 0 {
+		t.Fatalf("free = %d, err = %v", free, err)
+	}
+}
+
 func TestFilesystemDirectoryMovesAnImportBetweenCameras(t *testing.T) {
 	root := t.TempDir()
 	dir, err := cameraingester.NewFilesystemDirectory(root)

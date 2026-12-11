@@ -44,6 +44,10 @@ export type IdentifyResult = {
 
 export type StartImport = {
     /**
+     * Total size in bytes of the card's files, checked against free space
+     */
+    cardSize?: number;
+    /**
      * The Camera to label the Import with; omit for unlabelled
      */
     cameraId?: string;
@@ -62,6 +66,10 @@ export type RelabelImport = {
 
 export type Import = {
     id: string;
+    /**
+     * Display name, defaults to the Import timestamp
+     */
+    name: string;
     status: 'importing' | 'complete';
     /**
      * Where the Import's Media is stored, relative to the media directory
@@ -70,13 +78,16 @@ export type Import = {
     cameraId: string | null;
     cameraName: string | null;
     createdAt: string;
+    /**
+     * Count of verified Media
+     */
     mediaCount: number;
     /**
-     * Total size of stored Media in bytes
+     * Total size of verified Media in bytes
      */
     totalSize: number;
     /**
-     * Stored Media counts keyed by type (raw, jpeg, hif, mp4, mov, xml, image, video)
+     * Verified Media counts keyed by type (raw, jpeg, hif, mp4, mov, xml, image, video)
      */
     byType: {
         [key: string]: number;
@@ -87,10 +98,18 @@ export type Import = {
     ignored: {
         [key: string]: number;
     };
+    failedCount: number;
+    /**
+     * Media whose browser and server hashes differ; any failure keeps the Import incomplete
+     */
+    failed: Array<{
+        path: string;
+        reason: string;
+    }>;
 };
 
 export type UploadResult = {
-    outcome: 'stored' | 'ignored';
+    outcome: 'verified' | 'failed' | 'ignored';
     reason?: string;
 };
 
@@ -263,6 +282,17 @@ export type StartImportData = {
     url: '/api/camera-ingester/imports';
 };
 
+export type StartImportErrors = {
+    /**
+     * Another Import is already in progress
+     */
+    409: unknown;
+    /**
+     * Not enough free space for the card
+     */
+    507: unknown;
+};
+
 export type StartImportResponses = {
     /**
      * The new Import, stored under <camera>/<import timestamp>, or unlabelled/<import timestamp>
@@ -271,6 +301,35 @@ export type StartImportResponses = {
 };
 
 export type StartImportResponse = StartImportResponses[keyof StartImportResponses];
+
+export type DeleteImportData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/camera-ingester/imports/{id}';
+};
+
+export type DeleteImportErrors = {
+    /**
+     * No such Import
+     */
+    404: unknown;
+    /**
+     * The Import is still active
+     */
+    409: unknown;
+};
+
+export type DeleteImportResponses = {
+    /**
+     * The Import was deleted
+     */
+    204: void;
+};
+
+export type DeleteImportResponse = DeleteImportResponses[keyof DeleteImportResponses];
 
 export type GetImportData = {
     body?: never;
@@ -297,13 +356,44 @@ export type GetImportResponses = {
 
 export type GetImportResponse = GetImportResponses[keyof GetImportResponses];
 
+export type RenameImportData = {
+    body: {
+        name: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/camera-ingester/imports/{id}';
+};
+
+export type RenameImportErrors = {
+    /**
+     * The name was missing or blank
+     */
+    400: unknown;
+    /**
+     * No such Import
+     */
+    404: unknown;
+};
+
+export type RenameImportResponses = {
+    /**
+     * The renamed Import
+     */
+    200: Import;
+};
+
+export type RenameImportResponse = RenameImportResponses[keyof RenameImportResponses];
+
 export type RelabelImportData = {
     body: RelabelImport;
     path: {
         id: string;
     };
     query?: never;
-    url: '/api/camera-ingester/imports/{id}';
+    url: '/api/camera-ingester/imports/{id}/camera';
 };
 
 export type RelabelImportErrors = {
@@ -332,6 +422,12 @@ export type RelabelImportResponse = RelabelImportResponses[keyof RelabelImportRe
 
 export type UploadMediaData = {
     body: Blob | File;
+    headers: {
+        /**
+         * Hex SHA-256 the browser computed for the file; a mismatch with the server's hash marks the Media failed
+         */
+        'X-Content-SHA256': string;
+    };
     path: {
         id: string;
     };
@@ -346,7 +442,7 @@ export type UploadMediaData = {
 
 export type UploadMediaErrors = {
     /**
-     * The path was empty, absolute or escapes the card root
+     * The path was empty, absolute or escapes the card root, or X-Content-SHA256 was missing or not a SHA-256 hex digest
      */
     400: unknown;
     /**
@@ -378,6 +474,10 @@ export type CompleteImportErrors = {
      * No such Import
      */
     404: unknown;
+    /**
+     * Some Media is not verified
+     */
+    409: unknown;
 };
 
 export type CompleteImportResponses = {

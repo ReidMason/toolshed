@@ -5,6 +5,7 @@ import { getImport, relabelImport } from "@/api/sdk.gen";
 import { textLinkClass } from "@/lib/classes";
 import { NotFound } from "@/pages/NotFound";
 import { CameraSelect, unlabelled, useCameras } from "@/tools/camera-ingester/CamerasPanel";
+import { ManageImport } from "@/tools/camera-ingester/ManageImport";
 import { StatusBadge } from "@/tools/camera-ingester/ImportSummary";
 import { importsKey } from "@/tools/camera-ingester/lib/queryKeys";
 import { countsLabel } from "@/tools/camera-ingester/lib/summary";
@@ -41,7 +42,7 @@ export function ImportPage() {
         All Imports
       </a>
       <h1 title={data.directory} className="min-w-0 break-words text-2xl font-semibold">
-        {data.directory}
+        {data.name}
       </h1>
       <div className="flex flex-wrap items-center gap-3">
         <StatusBadge status={data.status} />
@@ -49,6 +50,12 @@ export function ImportPage() {
           {new Date(data.createdAt).toLocaleString()}
         </time>
       </div>
+      {data.status === "complete" && (
+        <p role="status" className="rounded-lg border border-emerald-800 bg-emerald-900/30 px-4 py-3 text-emerald-300">
+          Every Media is verified. It is safe to format the card.
+        </p>
+      )}
+      <ManageImport imp={data} />
       <dl className="flex flex-col divide-y divide-slate-800 rounded-lg border border-slate-800 text-sm">
         <div className="flex flex-col gap-1 px-4 py-3 md:flex-row md:items-center md:gap-4">
           <dt className="text-slate-400 md:w-32">
@@ -82,6 +89,20 @@ export function ImportPage() {
           <dt className="text-slate-400 md:w-32">Ignored</dt>
           <dd className="min-w-0 break-words tabular-nums">{countsLabel(data.ignored) || "None"}</dd>
         </div>
+        {data.failedCount > 0 && (
+          <div className="flex flex-col gap-1 px-4 py-3 md:flex-row md:gap-4">
+            <dt className="text-slate-400 md:w-32">Failed</dt>
+            <dd className="min-w-0 break-words text-red-400">
+              <ul>
+                {data.failed.map((f) => (
+                  <li key={f.path}>
+                    {f.path}: {f.reason}
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        )}
       </dl>
     </div>
   );

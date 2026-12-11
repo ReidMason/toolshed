@@ -105,8 +105,8 @@ func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 // Create stores the Import.
 func (r *Repository) Create(ctx context.Context, imp cameraingester.Import) error {
 	_, err := r.pool.Exec(ctx,
-		"INSERT INTO camera_ingester_imports (id, directory, status, created_at, camera_id) VALUES ($1, $2, $3, $4, NULLIF($5, ''))",
-		imp.ID, imp.Directory, string(imp.Status), imp.CreatedAt, imp.CameraID)
+		"INSERT INTO camera_ingester_imports (id, name, directory, status, created_at, camera_id) VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''))",
+		imp.ID, imp.Name, imp.Directory, string(imp.Status), imp.CreatedAt, imp.CameraID)
 	return err
 }
 
@@ -129,7 +129,7 @@ func (r *Repository) List(ctx context.Context) ([]cameraingester.Import, error) 
 
 func (r *Repository) load(ctx context.Context, where string, args ...any) ([]cameraingester.Import, error) {
 	rows, err := r.pool.Query(ctx,
-		"SELECT id, directory, status, created_at, COALESCE(camera_id, '') FROM camera_ingester_imports "+where+" ORDER BY created_at DESC, seq DESC", args...)
+		"SELECT id, name, directory, status, created_at, COALESCE(camera_id, '') FROM camera_ingester_imports "+where+" ORDER BY created_at DESC, seq DESC", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +138,7 @@ func (r *Repository) load(ctx context.Context, where string, args ...any) ([]cam
 	for rows.Next() {
 		var imp cameraingester.Import
 		var status string
-		if err := rows.Scan(&imp.ID, &imp.Directory, &status, &imp.CreatedAt, &imp.CameraID); err != nil {
+		if err := rows.Scan(&imp.ID, &imp.Name, &imp.Directory, &status, &imp.CreatedAt, &imp.CameraID); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -159,7 +159,7 @@ func (r *Repository) load(ctx context.Context, where string, args ...any) ([]cam
 	}
 
 	mediaRows, err := r.pool.Query(ctx,
-		"SELECT import_id, path, type, size FROM camera_ingester_media WHERE import_id = ANY($1) ORDER BY path", ids)
+		"SELECT import_id, path, type, size, status, reason FROM camera_ingester_media WHERE import_id = ANY($1) ORDER BY path", ids)
 	if err != nil {
 		return nil, err
 	}
@@ -167,9 +167,11 @@ func (r *Repository) load(ctx context.Context, where string, args ...any) ([]cam
 	for mediaRows.Next() {
 		var id string
 		var m cameraingester.Media
-		if err := mediaRows.Scan(&id, &m.Path, &m.Type, &m.Size); err != nil {
+		var status string
+		if err := mediaRows.Scan(&id, &m.Path, &m.Type, &m.Size, &status, &m.Reason); err != nil {
 			return nil, err
 		}
+		m.Status = cameraingester.MediaStatus(status)
 		imports[index[id]].Media = append(imports[index[id]].Media, m)
 	}
 	if err := mediaRows.Err(); err != nil {
@@ -196,9 +198,9 @@ func (r *Repository) load(ctx context.Context, where string, args ...any) ([]cam
 // RecordMedia stores or replaces the Media at m.Path.
 func (r *Repository) RecordMedia(ctx context.Context, id string, m cameraingester.Media) error {
 	return r.record(ctx, id,
-		"INSERT INTO camera_ingester_media (import_id, path, type, size) VALUES ($1, $2, $3, $4) "+
-			"ON CONFLICT (import_id, path) DO UPDATE SET type = EXCLUDED.type, size = EXCLUDED.size",
-		id, m.Path, m.Type, m.Size)
+		"INSERT INTO camera_ingester_media (import_id, path, type, size, status, reason) VALUES ($1, $2, $3, $4, $5, $6) "+
+			"ON CONFLICT (import_id, path) DO UPDATE SET type = EXCLUDED.type, size = EXCLUDED.size, status = EXCLUDED.status, reason = EXCLUDED.reason",
+		id, m.Path, m.Type, m.Size, string(m.Status), m.Reason)
 }
 
 // RecordIgnored stores or replaces the ignored file at f.Path.
@@ -232,20 +234,35 @@ func (r *Repository) Complete(ctx context.Context, id string) error {
 	return nil
 }
 
-// SetImportCamera relabels the Import and records its new directory, or returns cameraingester.ErrImportNotFound.
-func (r *Repository) SetImportCamera(ctx context.Context, id, cameraID, directory string) error {
-	tag, err := r.pool.Exec(ctx, "UPDATE camera_ingester_imports SET camera_id = NULLIF($2, ''), directory = $3 WHERE id = $1", id, cameraID, directory)
+// Rename sets the Import's name, or returns cameraingester.ErrImportNotFound.
+func (r *Repository) Rename(ctx context.Context, id, name string) error {
+	return r.affectOne(ctx, "UPDATE camera_ingester_imports SET name = $2 WHERE id = $1", id, name)
+}
+
+// Delete removes the Import with its Media and ignored files, or returns cameraingester.ErrImportNotFound.
+func (r *Repository) Delete(ctx context.Context, id string) error {
+	return r.affectOne(ctx, "DELETE FROM camera_ingester_imports WHERE id = $1", id)
+}
+
+func (r *Repository) affectOne(ctx context.Context, query string, args ...any) error {
+	tag, err := r.pool.Exec(ctx, query, args...)
 	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == foreignKeyViolation {
-			return cameraingester.ErrCameraNotFound
-		}
 		return err
 	}
 	if tag.RowsAffected() == 0 {
 		return cameraingester.ErrImportNotFound
 	}
 	return nil
+}
+
+// SetImportCamera relabels the Import and records its new directory, or returns cameraingester.ErrImportNotFound.
+func (r *Repository) SetImportCamera(ctx context.Context, id, cameraID, directory string) error {
+	err := r.affectOne(ctx, "UPDATE camera_ingester_imports SET camera_id = NULLIF($2, ''), directory = $3 WHERE id = $1", id, cameraID, directory)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == foreignKeyViolation {
+		return cameraingester.ErrCameraNotFound
+	}
+	return err
 }
 
 // CreateCamera stores the Camera.

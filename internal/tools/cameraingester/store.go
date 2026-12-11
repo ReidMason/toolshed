@@ -18,6 +18,10 @@ type MediaDirectory interface {
 	Put(ctx context.Context, path string, r io.Reader) (size int64, err error)
 	// Move renames the directory from to to, creating to's parents; a missing from is not an error.
 	Move(ctx context.Context, from, to string) error
+	// RemoveAll deletes every stored path under dir; a missing dir is not an error.
+	RemoveAll(ctx context.Context, dir string) error
+	// FreeSpace returns the bytes available for new Media.
+	FreeSpace(ctx context.Context) (int64, error)
 }
 
 // Repository holds Import metadata.
@@ -47,6 +51,11 @@ type Repository interface {
 	AddCameraSerial(ctx context.Context, id, serial string) error
 	// AddCameraLayout attaches a card layout signature, ignoring duplicates; it returns ErrCameraNotFound when the id is unknown.
 	AddCameraLayout(ctx context.Context, id, signature string) error
+
+	// Rename sets the Import's name; it returns ErrImportNotFound when the id is unknown.
+	Rename(ctx context.Context, id, name string) error
+	// Delete removes the Import and its records; it returns ErrImportNotFound when the id is unknown.
+	Delete(ctx context.Context, id string) error
 }
 
 // Status is the lifecycle state of an Import.
@@ -60,6 +69,7 @@ const (
 // Import is one pass of pulling Media off a card into Directory.
 type Import struct {
 	ID        string
+	Name      string
 	Directory string
 	CameraID  string
 	Status    Status
@@ -68,11 +78,22 @@ type Import struct {
 	Ignored   []IgnoredFile
 }
 
+// MediaStatus is the verification state of a Media.
+type MediaStatus string
+
+const (
+	MediaVerified MediaStatus = "verified"
+	MediaFailed   MediaStatus = "failed"
+)
+
 // Media is a stored photo or video, at Path relative to the card root.
+// It is verified when the browser's hash matches the server's, otherwise failed with a Reason.
 type Media struct {
-	Path string
-	Type string
-	Size int64
+	Path   string
+	Type   string
+	Size   int64
+	Status MediaStatus
+	Reason string
 }
 
 // IgnoredFile is a card file that was not stored, and why.
