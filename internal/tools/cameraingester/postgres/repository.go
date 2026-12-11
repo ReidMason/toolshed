@@ -104,8 +104,8 @@ func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 // Create stores the Import.
 func (r *Repository) Create(ctx context.Context, imp cameraingester.Import) error {
 	_, err := r.pool.Exec(ctx,
-		"INSERT INTO camera_ingester_imports (id, directory, status, created_at) VALUES ($1, $2, $3, $4)",
-		imp.ID, imp.Directory, string(imp.Status), imp.CreatedAt)
+		"INSERT INTO camera_ingester_imports (id, name, directory, status, created_at) VALUES ($1, $2, $3, $4, $5)",
+		imp.ID, imp.Name, imp.Directory, string(imp.Status), imp.CreatedAt)
 	return err
 }
 
@@ -128,7 +128,7 @@ func (r *Repository) List(ctx context.Context) ([]cameraingester.Import, error) 
 
 func (r *Repository) load(ctx context.Context, where string, args ...any) ([]cameraingester.Import, error) {
 	rows, err := r.pool.Query(ctx,
-		"SELECT id, directory, status, created_at FROM camera_ingester_imports "+where+" ORDER BY created_at DESC, seq DESC", args...)
+		"SELECT id, name, directory, status, created_at FROM camera_ingester_imports "+where+" ORDER BY created_at DESC, seq DESC", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +137,7 @@ func (r *Repository) load(ctx context.Context, where string, args ...any) ([]cam
 	for rows.Next() {
 		var imp cameraingester.Import
 		var status string
-		if err := rows.Scan(&imp.ID, &imp.Directory, &status, &imp.CreatedAt); err != nil {
+		if err := rows.Scan(&imp.ID, &imp.Name, &imp.Directory, &status, &imp.CreatedAt); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -251,6 +251,27 @@ func (r *Repository) record(ctx context.Context, id, query string, args ...any) 
 // Complete marks the Import complete, or returns cameraingester.ErrImportNotFound.
 func (r *Repository) Complete(ctx context.Context, id string) error {
 	tag, err := r.pool.Exec(ctx, "UPDATE camera_ingester_imports SET status = $2 WHERE id = $1", id, string(cameraingester.StatusComplete))
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return cameraingester.ErrImportNotFound
+	}
+	return nil
+}
+
+// Rename sets the Import's name, or returns cameraingester.ErrImportNotFound.
+func (r *Repository) Rename(ctx context.Context, id, name string) error {
+	return r.affectOne(ctx, "UPDATE camera_ingester_imports SET name = $2 WHERE id = $1", id, name)
+}
+
+// Delete removes the Import with its Media and ignored files, or returns cameraingester.ErrImportNotFound.
+func (r *Repository) Delete(ctx context.Context, id string) error {
+	return r.affectOne(ctx, "DELETE FROM camera_ingester_imports WHERE id = $1", id)
+}
+
+func (r *Repository) affectOne(ctx context.Context, query string, args ...any) error {
+	tag, err := r.pool.Exec(ctx, query, args...)
 	if err != nil {
 		return err
 	}

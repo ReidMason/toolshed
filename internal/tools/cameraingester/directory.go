@@ -29,6 +29,10 @@ func NewFilesystemDirectory(dir string) (FilesystemDirectory, error) {
 	return FilesystemDirectory{path: dir, root: root}, nil
 }
 
+func (d FilesystemDirectory) RemoveAll(_ context.Context, dir string) error {
+	return d.root.RemoveAll(dir)
+}
+
 func (d FilesystemDirectory) Put(_ context.Context, p string, r io.Reader) (int64, error) {
 	if err := d.root.MkdirAll(path.Dir(p), 0o755); err != nil {
 		return 0, err

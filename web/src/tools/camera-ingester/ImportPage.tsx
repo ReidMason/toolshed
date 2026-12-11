@@ -4,6 +4,7 @@ import { useParams } from "@tanstack/react-router";
 import { getImport } from "@/api/sdk.gen";
 import { textLinkClass } from "@/lib/classes";
 import { NotFound } from "@/pages/NotFound";
+import { ManageImport } from "@/tools/camera-ingester/ManageImport";
 import { StatusBadge } from "@/tools/camera-ingester/ImportSummary";
 import { importsKey } from "@/tools/camera-ingester/lib/queryKeys";
 import { countsLabel } from "@/tools/camera-ingester/lib/summary";
@@ -32,7 +33,7 @@ export function ImportPage() {
         All Imports
       </a>
       <h1 title={data.directory} className="min-w-0 break-words text-2xl font-semibold">
-        {data.directory}
+        {data.name}
       </h1>
       <div className="flex flex-wrap items-center gap-3">
         <StatusBadge status={data.status} />
@@ -45,6 +46,7 @@ export function ImportPage() {
           Every Media is verified. It is safe to format the card.
         </p>
       )}
+      <ManageImport imp={data} />
       <dl className="flex flex-col divide-y divide-slate-800 rounded-lg border border-slate-800 text-sm">
         <div className="flex flex-col gap-1 px-4 py-3 md:flex-row md:gap-4">
           <dt className="text-slate-400 md:w-32">Imported</dt>

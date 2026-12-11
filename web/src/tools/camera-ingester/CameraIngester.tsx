@@ -145,7 +145,7 @@ function ImportList() {
                 className="flex min-h-11 min-w-0 flex-col gap-1 px-4 py-3"
               >
                 <span className="flex min-w-0 items-center gap-3">
-                  <span className="min-w-0 flex-1 truncate font-medium">{imp.directory}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium">{imp.name}</span>
                   <StatusBadge status={imp.status} />
                 </span>
                 <ImportStats imp={imp} />

@@ -66,6 +66,44 @@ paths:
                 $ref: "#/components/schemas/Import"
         "404":
           description: No such Import
+    patch:
+      operationId: renameImport
+      summary: Rename an Import; its stored Media is unchanged
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+      responses:
+        "200":
+          description: The renamed Import
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Import"
+        "400":
+          description: The name was missing or blank
+        "404":
+          description: No such Import
+    delete:
+      operationId: deleteImport
+      summary: Delete a complete Import and its stored Media
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "204":
+          description: The Import was deleted
+        "404":
+          description: No such Import
+        "409":
+          description: The Import is still active
   /api/camera-ingester/imports/{id}/media:
     put:
       operationId: uploadMedia
@@ -462,10 +500,13 @@ components:
           format: date-time
     Import:
       type: object
-      required: [id, status, directory, createdAt, mediaCount, totalSize, byType, ignored, failedCount, failed, skippedCount, skipped]
+      required: [id, name, status, directory, createdAt, mediaCount, totalSize, byType, ignored, failedCount, failed, skippedCount, skipped]
       properties:
         id:
           type: string
+        name:
+          type: string
+          description: Display name, defaults to the Import timestamp
         status:
           type: string
           enum: [importing, complete]
