@@ -3,13 +3,16 @@ package cameraingester
 
 import (
 	cryptorand "crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"slices"
 	"sync"
+	"strings"
 	"time"
 
 	"github.com/ReidMason/toolshed/internal/httpx"
@@ -52,25 +55,38 @@ func (t Tool) Register(mux *http.ServeMux) {
 }
 
 type importView struct {
-	ID         string         `json:"id"`
-	Status     Status         `json:"status"`
-	Directory  string         `json:"directory"`
-	CreatedAt  time.Time      `json:"createdAt"`
-	MediaCount int            `json:"mediaCount"`
-	TotalSize  int64          `json:"totalSize"`
-	ByType     map[string]int `json:"byType"`
-	Ignored    map[string]int `json:"ignored"`
+	ID          string         `json:"id"`
+	Status      Status         `json:"status"`
+	Directory   string         `json:"directory"`
+	CreatedAt   time.Time      `json:"createdAt"`
+	MediaCount  int            `json:"mediaCount"`
+	TotalSize   int64          `json:"totalSize"`
+	ByType      map[string]int `json:"byType"`
+	Ignored     map[string]int `json:"ignored"`
+	FailedCount int            `json:"failedCount"`
+	Failed      []failedView   `json:"failed"`
+}
+
+type failedView struct {
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
 }
 
 func viewOf(imp Import) importView {
 	v := importView{
 		ID: imp.ID, Status: imp.Status, Directory: imp.Directory, CreatedAt: imp.CreatedAt,
-		MediaCount: len(imp.Media), ByType: map[string]int{}, Ignored: map[string]int{},
+		ByType: map[string]int{}, Ignored: map[string]int{}, Failed: []failedView{},
 	}
 	for _, m := range imp.Media {
+		if m.Status == MediaFailed {
+			v.Failed = append(v.Failed, failedView{Path: m.Path, Reason: m.Reason})
+			continue
+		}
+		v.MediaCount++
 		v.TotalSize += m.Size
 		v.ByType[m.Type]++
 	}
+	v.FailedCount = len(v.Failed)
 	for _, f := range imp.Ignored {
 		v.Ignored[f.Reason]++
 	}
@@ -150,11 +166,27 @@ func (t Tool) getImport(w http.ResponseWriter, r *http.Request) {
 
 func (t Tool) completeImport(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	imp, err := t.repo.Get(r.Context(), id)
+	if err != nil {
+		writeRepoError(w, r, "get import", err)
+		return
+	}
+	if slices.ContainsFunc(imp.Media, func(m Media) bool { return m.Status != MediaVerified }) {
+		http.Error(w, "import has unverified media", http.StatusConflict)
+		return
+	}
 	if err := t.repo.Complete(r.Context(), id); err != nil {
 		writeRepoError(w, r, "complete import", err)
 		return
 	}
 	t.getImport(w, r)
+}
+
+const hashHeader = "X-Content-SHA256"
+
+func validHash(h string) bool {
+	b, err := hex.DecodeString(h)
+	return err == nil && len(b) == sha256.Size
 }
 
 type uploadResult struct {
@@ -173,6 +205,11 @@ func (t Tool) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid path", http.StatusBadRequest)
 		return
 	}
+	browserHash := r.Header.Get(hashHeader)
+	if !validHash(browserHash) {
+		http.Error(w, "missing or invalid "+hashHeader, http.StatusBadRequest)
+		return
+	}
 	mediaType, reason := classify(cardPath, r.Header.Get("Content-Type"))
 	if reason != "" {
 		if err := t.repo.RecordIgnored(r.Context(), imp.ID, IgnoredFile{Path: cardPath, Reason: reason}); err != nil {
@@ -182,16 +219,21 @@ func (t Tool) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteJSON(w, uploadResult{Outcome: "ignored", Reason: reason})
 		return
 	}
-	size, err := t.dir.Put(r.Context(), imp.Directory+"/"+cardPath, r.Body)
+	hasher := sha256.New()
+	size, err := t.dir.Put(r.Context(), imp.Directory+"/"+cardPath, io.TeeReader(r.Body, hasher))
 	if err != nil {
 		serverError(w, r, "store media", err, "path", cardPath)
 		return
 	}
-	if err := t.repo.RecordMedia(r.Context(), imp.ID, Media{Path: cardPath, Type: mediaType, Size: size}); err != nil {
+	media := Media{Path: cardPath, Type: mediaType, Size: size, Status: MediaVerified}
+	if !strings.EqualFold(hex.EncodeToString(hasher.Sum(nil)), browserHash) {
+		media.Status, media.Reason = MediaFailed, "hash mismatch"
+	}
+	if err := t.repo.RecordMedia(r.Context(), imp.ID, media); err != nil {
 		writeRepoError(w, r, "record media", err)
 		return
 	}
-	httpx.WriteJSON(w, uploadResult{Outcome: "stored"})
+	httpx.WriteJSON(w, uploadResult{Outcome: string(media.Status), Reason: media.Reason})
 }
 
 func serverError(w http.ResponseWriter, r *http.Request, op string, err error, args ...any) {

@@ -40,6 +40,11 @@ export function ImportPage() {
           {new Date(data.createdAt).toLocaleString()}
         </time>
       </div>
+      {data.status === "complete" && (
+        <p role="status" className="rounded-lg border border-emerald-800 bg-emerald-900/30 px-4 py-3 text-emerald-300">
+          Every Media is verified. It is safe to format the card.
+        </p>
+      )}
       <dl className="flex flex-col divide-y divide-slate-800 rounded-lg border border-slate-800 text-sm">
         <div className="flex flex-col gap-1 px-4 py-3 md:flex-row md:gap-4">
           <dt className="text-slate-400 md:w-32">Imported</dt>
@@ -55,6 +60,20 @@ export function ImportPage() {
           <dt className="text-slate-400 md:w-32">Ignored</dt>
           <dd className="min-w-0 break-words tabular-nums">{countsLabel(data.ignored) || "None"}</dd>
         </div>
+        {data.failedCount > 0 && (
+          <div className="flex flex-col gap-1 px-4 py-3 md:flex-row md:gap-4">
+            <dt className="text-slate-400 md:w-32">Failed</dt>
+            <dd className="min-w-0 break-words text-red-400">
+              <ul>
+                {data.failed.map((f) => (
+                  <li key={f.path}>
+                    {f.path}: {f.reason}
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        )}
       </dl>
     </div>
   );

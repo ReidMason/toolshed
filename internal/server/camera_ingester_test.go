@@ -2,6 +2,8 @@ package server_test
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -15,14 +17,24 @@ import (
 )
 
 type importJSON struct {
-	ID         string         `json:"id"`
-	Status     string         `json:"status"`
-	Directory  string         `json:"directory"`
-	CreatedAt  time.Time      `json:"createdAt"`
-	MediaCount int            `json:"mediaCount"`
-	TotalSize  int64          `json:"totalSize"`
-	ByType     map[string]int `json:"byType"`
-	Ignored    map[string]int `json:"ignored"`
+	ID          string         `json:"id"`
+	Status      string         `json:"status"`
+	Directory   string         `json:"directory"`
+	CreatedAt   time.Time      `json:"createdAt"`
+	MediaCount  int            `json:"mediaCount"`
+	TotalSize   int64          `json:"totalSize"`
+	ByType      map[string]int `json:"byType"`
+	Ignored     map[string]int `json:"ignored"`
+	FailedCount int            `json:"failedCount"`
+	Failed      []struct {
+		Path   string `json:"path"`
+		Reason string `json:"reason"`
+	} `json:"failed"`
+}
+
+func sha(content string) string {
+	sum := sha256.Sum256([]byte(content))
+	return hex.EncodeToString(sum[:])
 }
 
 func newIngesterServer(t *testing.T) (*httptest.Server, *cameraingester.MemoryDirectory) {
@@ -52,10 +64,16 @@ func startImport(t *testing.T, srv *httptest.Server) importJSON {
 
 func uploadMedia(t *testing.T, srv *httptest.Server, id, path, content string) (*http.Response, string) {
 	t.Helper()
+	return uploadMediaHashed(t, srv, id, path, content, sha(content))
+}
+
+func uploadMediaHashed(t *testing.T, srv *httptest.Server, id, path, content, browserHash string) (*http.Response, string) {
+	t.Helper()
 	req, err := http.NewRequest(http.MethodPut, srv.URL+"/api/camera-ingester/imports/"+id+"/media?path="+url.QueryEscape(path), bytes.NewReader([]byte(content)))
 	if err != nil {
 		t.Fatal(err)
 	}
+	req.Header.Set("X-Content-SHA256", browserHash)
 	resp, err := srv.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +86,7 @@ func uploadMedia(t *testing.T, srv *httptest.Server, id, path, content string) (
 	return resp, out.Outcome
 }
 
-func completeImport(t *testing.T, srv *httptest.Server, id string) importJSON {
+func completeImport(t *testing.T, srv *httptest.Server, id string) (importJSON, int) {
 	t.Helper()
 	resp, err := srv.Client().Post(srv.URL+"/api/camera-ingester/imports/"+id+"/complete", "application/json", nil)
 	if err != nil {
@@ -77,7 +95,7 @@ func completeImport(t *testing.T, srv *httptest.Server, id string) importJSON {
 	defer resp.Body.Close()
 	var imp importJSON
 	_ = json.NewDecoder(resp.Body).Decode(&imp)
-	return imp
+	return imp, resp.StatusCode
 }
 
 func getImport(t *testing.T, srv *httptest.Server, id string) importJSON {
@@ -101,7 +119,7 @@ func TestSupportedMediaIsStoredUnderTheImportWithItsCardPath(t *testing.T) {
 		t.Fatalf("directory = %q", imp.Directory)
 	}
 	resp, outcome := uploadMedia(t, srv, imp.ID, "DCIM/100MSDCF/DSC00001.ARW", "raw-bytes")
-	if resp.StatusCode != http.StatusOK || outcome != "stored" {
+	if resp.StatusCode != http.StatusOK || outcome != "verified" {
 		t.Fatalf("status = %d outcome = %q", resp.StatusCode, outcome)
 	}
 	got, ok := dir.Content("unlabelled/20260304-050707/DCIM/100MSDCF/DSC00001.ARW")
@@ -138,6 +156,7 @@ func TestUnknownExtensionIsClassifiedByMimeType(t *testing.T) {
 
 	req, _ := http.NewRequest(http.MethodPut, srv.URL+"/api/camera-ingester/imports/"+imp.ID+"/media?path=PRIVATE/M4ROOT/CLIP/C0001.MXF", bytes.NewReader([]byte("v")))
 	req.Header.Set("Content-Type", "video/mp4")
+	req.Header.Set("X-Content-SHA256", sha("v"))
 	resp, err := srv.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -273,5 +292,62 @@ func TestSecondImportIsRefusedWhileOneIsActive(t *testing.T) {
 	completeImport(t, srv, first.ID)
 	if resp, _ := startImportWithCardSize(t, srv, 0); resp.StatusCode != http.StatusCreated {
 		t.Fatalf("after complete status = %d", resp.StatusCode)
+	}
+}
+
+func TestMatchingHashesMakeMediaVerifiedAndTheImportComplete(t *testing.T) {
+	srv, _ := newIngesterServer(t)
+	imp := startImport(t, srv)
+	if _, outcome := uploadMedia(t, srv, imp.ID, "DCIM/A.ARW", "raw-bytes"); outcome != "verified" {
+		t.Fatalf("outcome = %q", outcome)
+	}
+
+	done, status := completeImport(t, srv, imp.ID)
+	if status != http.StatusOK || done.Status != "complete" || done.MediaCount != 1 || done.FailedCount != 0 {
+		t.Fatalf("status = %d import = %+v", status, done)
+	}
+}
+
+func TestHashMismatchFailsTheMediaAndKeepsTheImportIncomplete(t *testing.T) {
+	srv, _ := newIngesterServer(t)
+	imp := startImport(t, srv)
+	uploadMedia(t, srv, imp.ID, "DCIM/A.ARW", "good")
+	if _, outcome := uploadMediaHashed(t, srv, imp.ID, "DCIM/B.ARW", "corrupted", sha("original")); outcome != "failed" {
+		t.Fatalf("outcome = %q", outcome)
+	}
+
+	got, status := completeImport(t, srv, imp.ID)
+	if status != http.StatusConflict {
+		t.Fatalf("complete status = %d", status)
+	}
+	got = getImport(t, srv, imp.ID)
+	if got.Status != "importing" || got.MediaCount != 1 || got.FailedCount != 1 ||
+		len(got.Failed) != 1 || got.Failed[0].Path != "DCIM/B.ARW" || got.Failed[0].Reason == "" {
+		t.Fatalf("import = %+v", got)
+	}
+}
+
+func TestRetryingAFailedMediaWithMatchingHashVerifiesIt(t *testing.T) {
+	srv, _ := newIngesterServer(t)
+	imp := startImport(t, srv)
+	uploadMediaHashed(t, srv, imp.ID, "DCIM/A.ARW", "bad", sha("good"))
+	uploadMedia(t, srv, imp.ID, "DCIM/A.ARW", "good")
+
+	done, status := completeImport(t, srv, imp.ID)
+	if status != http.StatusOK || done.Status != "complete" || done.FailedCount != 0 {
+		t.Fatalf("status = %d import = %+v", status, done)
+	}
+}
+
+func TestUploadWithoutAValidHashIsRejected(t *testing.T) {
+	srv, dir := newIngesterServer(t)
+	imp := startImport(t, srv)
+	for _, h := range []string{"", "nothex"} {
+		if resp, _ := uploadMediaHashed(t, srv, imp.ID, "A.ARW", "x", h); resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("hash %q status = %d", h, resp.StatusCode)
+		}
+	}
+	if len(dir.Paths()) != 0 {
+		t.Fatalf("stored %v", dir.Paths())
 	}
 }

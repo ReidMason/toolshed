@@ -158,7 +158,7 @@ func (r *Repository) load(ctx context.Context, where string, args ...any) ([]cam
 	}
 
 	mediaRows, err := r.pool.Query(ctx,
-		"SELECT import_id, path, type, size FROM camera_ingester_media WHERE import_id = ANY($1) ORDER BY path", ids)
+		"SELECT import_id, path, type, size, status, reason FROM camera_ingester_media WHERE import_id = ANY($1) ORDER BY path", ids)
 	if err != nil {
 		return nil, err
 	}
@@ -166,9 +166,11 @@ func (r *Repository) load(ctx context.Context, where string, args ...any) ([]cam
 	for mediaRows.Next() {
 		var id string
 		var m cameraingester.Media
-		if err := mediaRows.Scan(&id, &m.Path, &m.Type, &m.Size); err != nil {
+		var status string
+		if err := mediaRows.Scan(&id, &m.Path, &m.Type, &m.Size, &status, &m.Reason); err != nil {
 			return nil, err
 		}
+		m.Status = cameraingester.MediaStatus(status)
 		imports[index[id]].Media = append(imports[index[id]].Media, m)
 	}
 	if err := mediaRows.Err(); err != nil {
@@ -195,9 +197,9 @@ func (r *Repository) load(ctx context.Context, where string, args ...any) ([]cam
 // RecordMedia stores or replaces the Media at m.Path.
 func (r *Repository) RecordMedia(ctx context.Context, id string, m cameraingester.Media) error {
 	return r.record(ctx, id,
-		"INSERT INTO camera_ingester_media (import_id, path, type, size) VALUES ($1, $2, $3, $4) "+
-			"ON CONFLICT (import_id, path) DO UPDATE SET type = EXCLUDED.type, size = EXCLUDED.size",
-		id, m.Path, m.Type, m.Size)
+		"INSERT INTO camera_ingester_media (import_id, path, type, size, status, reason) VALUES ($1, $2, $3, $4, $5, $6) "+
+			"ON CONFLICT (import_id, path) DO UPDATE SET type = EXCLUDED.type, size = EXCLUDED.size, status = EXCLUDED.status, reason = EXCLUDED.reason",
+		id, m.Path, m.Type, m.Size, string(m.Status), m.Reason)
 }
 
 // RecordIgnored stores or replaces the ignored file at f.Path.
