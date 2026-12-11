@@ -1,8 +1,13 @@
 import { completeImport, startImport } from "@/api/sdk.gen";
 import type { CardFile } from "@/tools/camera-ingester/lib/cardFiles";
 
-export async function uploadCard(files: CardFile[], onProgress: (done: number) => void): Promise<string> {
-  const { data: started } = await startImport({ throwOnError: true });
+export interface ImportLabel {
+  cameraId?: string;
+  layoutSignature?: string;
+}
+
+export async function uploadCard(files: CardFile[], label: ImportLabel, onProgress: (done: number) => void): Promise<string> {
+  const { data: started } = await startImport({ body: label, throwOnError: true });
   const base = `/api/camera-ingester/imports/${started.id}`;
   let done = 0;
   for (const { file, path } of files) {

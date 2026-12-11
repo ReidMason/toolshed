@@ -17,6 +17,8 @@ type importJSON struct {
 	ID         string         `json:"id"`
 	Status     string         `json:"status"`
 	Directory  string         `json:"directory"`
+	CameraID   string         `json:"cameraId"`
+	Camera     string         `json:"cameraName"`
 	CreatedAt  time.Time      `json:"createdAt"`
 	MediaCount int            `json:"mediaCount"`
 	TotalSize  int64          `json:"totalSize"`

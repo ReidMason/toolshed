@@ -2,8 +2,10 @@ package cameraingester
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 )
@@ -48,4 +50,14 @@ func (d FilesystemDirectory) Put(_ context.Context, p string, r io.Reader) (int6
 		return 0, err
 	}
 	return size, nil
+}
+
+func (d FilesystemDirectory) Move(_ context.Context, from, to string) error {
+	if _, err := d.root.Stat(from); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err := d.root.MkdirAll(path.Dir(to), 0o755); err != nil {
+		return err
+	}
+	return d.root.Rename(from, to)
 }

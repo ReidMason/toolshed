@@ -21,6 +21,45 @@ export type SnippetSummary = {
     createdAt: string;
 };
 
+export type Camera = {
+    id: string;
+    name: string;
+    /**
+     * Body serial numbers learned from uploaded photos
+     */
+    serials: Array<string>;
+    /**
+     * Card layout signatures seen when Importing for this Camera
+     */
+    layoutSignatures: Array<string>;
+};
+
+export type CameraName = {
+    name: string;
+};
+
+export type IdentifyResult = {
+    camera: Camera | null;
+};
+
+export type StartImport = {
+    /**
+     * The Camera to label the Import with; omit for unlabelled
+     */
+    cameraId?: string;
+    /**
+     * The card layout signature, learned by the Camera
+     */
+    layoutSignature?: string;
+};
+
+export type RelabelImport = {
+    /**
+     * The Camera to label the Import with, or null for unlabelled
+     */
+    cameraId: string | null;
+};
+
 export type Import = {
     id: string;
     status: 'importing' | 'complete';
@@ -28,6 +67,8 @@ export type Import = {
      * Where the Import's Media is stored, relative to the media directory
      */
     directory: string;
+    cameraId: string | null;
+    cameraName: string | null;
     createdAt: string;
     mediaCount: number;
     /**
@@ -86,6 +127,8 @@ export type BundleFile = {
     size: number;
 };
 
+export type CameraId = string;
+
 export type ImportId = string;
 
 export type BundleId = string;
@@ -108,6 +151,95 @@ export type GetHealthResponses = {
 
 export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
 
+export type ListCamerasData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/camera-ingester/cameras';
+};
+
+export type ListCamerasResponses = {
+    /**
+     * All Cameras
+     */
+    200: Array<Camera>;
+};
+
+export type ListCamerasResponse = ListCamerasResponses[keyof ListCamerasResponses];
+
+export type CreateCameraData = {
+    body: CameraName;
+    path?: never;
+    query?: never;
+    url: '/api/camera-ingester/cameras';
+};
+
+export type CreateCameraErrors = {
+    /**
+     * The name was blank
+     */
+    400: unknown;
+};
+
+export type CreateCameraResponses = {
+    /**
+     * The new Camera
+     */
+    201: Camera;
+};
+
+export type CreateCameraResponse = CreateCameraResponses[keyof CreateCameraResponses];
+
+export type IdentifyCameraData = {
+    /**
+     * The first bytes of a JPEG or raw photo from the card
+     */
+    body?: Blob | File;
+    path?: never;
+    query?: {
+        layoutSignature?: string;
+    };
+    url: '/api/camera-ingester/cameras/identify';
+};
+
+export type IdentifyCameraResponses = {
+    /**
+     * The matching Camera, or null when none is known
+     */
+    200: IdentifyResult;
+};
+
+export type IdentifyCameraResponse = IdentifyCameraResponses[keyof IdentifyCameraResponses];
+
+export type RenameCameraData = {
+    body: CameraName;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/camera-ingester/cameras/{id}';
+};
+
+export type RenameCameraErrors = {
+    /**
+     * The name was blank
+     */
+    400: unknown;
+    /**
+     * No such Camera
+     */
+    404: unknown;
+};
+
+export type RenameCameraResponses = {
+    /**
+     * The renamed Camera
+     */
+    200: Camera;
+};
+
+export type RenameCameraResponse = RenameCameraResponses[keyof RenameCameraResponses];
+
 export type ListImportsData = {
     body?: never;
     path?: never;
@@ -125,7 +257,7 @@ export type ListImportsResponses = {
 export type ListImportsResponse = ListImportsResponses[keyof ListImportsResponses];
 
 export type StartImportData = {
-    body?: never;
+    body?: StartImport;
     path?: never;
     query?: never;
     url: '/api/camera-ingester/imports';
@@ -133,7 +265,7 @@ export type StartImportData = {
 
 export type StartImportResponses = {
     /**
-     * The new Import, stored under unlabelled/<import timestamp>
+     * The new Import, stored under <camera>/<import timestamp>, or unlabelled/<import timestamp>
      */
     201: Import;
 };
@@ -164,6 +296,39 @@ export type GetImportResponses = {
 };
 
 export type GetImportResponse = GetImportResponses[keyof GetImportResponses];
+
+export type RelabelImportData = {
+    body: RelabelImport;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/camera-ingester/imports/{id}';
+};
+
+export type RelabelImportErrors = {
+    /**
+     * No such Camera
+     */
+    400: unknown;
+    /**
+     * No such Import
+     */
+    404: unknown;
+    /**
+     * The Import is still in progress
+     */
+    409: unknown;
+};
+
+export type RelabelImportResponses = {
+    /**
+     * The relabelled Import
+     */
+    200: Import;
+};
+
+export type RelabelImportResponse = RelabelImportResponses[keyof RelabelImportResponses];
 
 export type UploadMediaData = {
     body: Blob | File;

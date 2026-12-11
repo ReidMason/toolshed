@@ -39,3 +39,24 @@ func TestFilesystemDirectoryCannotWriteOutsideItsRoot(t *testing.T) {
 		t.Fatal("file escaped the root")
 	}
 }
+
+func TestFilesystemDirectoryMovesAnImportBetweenCameras(t *testing.T) {
+	root := t.TempDir()
+	dir, err := cameraingester.NewFilesystemDirectory(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dir.Put(context.Background(), "unlabelled/20260101-000000/DCIM/A.ARW", strings.NewReader("abc")); err != nil {
+		t.Fatal(err)
+	}
+	if err := dir.Move(context.Background(), "unlabelled/20260101-000000", "a7/20260101-000000"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(root, "a7/20260101-000000/DCIM/A.ARW"))
+	if err != nil || string(got) != "abc" {
+		t.Fatalf("content = %q, err = %v", got, err)
+	}
+	if err := dir.Move(context.Background(), "unlabelled/missing", "a7/missing"); err != nil {
+		t.Fatalf("moving an Import with no Media: %v", err)
+	}
+}

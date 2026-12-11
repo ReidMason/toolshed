@@ -3,36 +3,67 @@ import { Link } from "@tanstack/react-router";
 import { FolderUp } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { listImports } from "@/api/sdk.gen";
+import { createCamera, identifyCamera, listImports } from "@/api/sdk.gen";
+import { CameraSelect, CamerasPanel, newCamera, unlabelled, useCameras } from "@/tools/camera-ingester/CamerasPanel";
 import { ImportStats, StatusBadge } from "@/tools/camera-ingester/ImportSummary";
 import { type CardFile, type DropEntry, collectDropped, pickedCardFiles } from "@/tools/camera-ingester/lib/cardFiles";
-import { importsKey } from "@/tools/camera-ingester/lib/queryKeys";
+import { exifHeadBytes, firstPhoto, layoutSignature } from "@/tools/camera-ingester/lib/cameras";
+import { camerasKey, importsKey } from "@/tools/camera-ingester/lib/queryKeys";
 import { uploadCard } from "@/tools/camera-ingester/lib/uploadCard";
+
+interface StagedCard {
+  files: CardFile[];
+  signature: string;
+  cameraId: string;
+  newName: string;
+}
+
+async function identify(files: CardFile[], signature: string): Promise<string> {
+  const photo = firstPhoto(files);
+  const { data } = await identifyCamera({ query: { layoutSignature: signature }, body: photo?.file.slice(0, exifHeadBytes) });
+  return data?.camera?.id ?? unlabelled;
+}
 
 function CardPicker() {
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [staged, setStaged] = useState<StagedCard | null>(null);
+  const { data: cameras = [] } = useCameras();
 
   const run = useMutation({
-    mutationFn: async (files: CardFile[]) => {
-      setProgress({ done: 0, total: files.length });
-      await uploadCard(files, (done) => setProgress({ done, total: files.length }));
+    mutationFn: async (card: StagedCard) => {
+      setProgress({ done: 0, total: card.files.length });
+      let cameraId = card.cameraId;
+      if (cameraId === newCamera) {
+        const { data } = await createCamera({ body: { name: card.newName }, throwOnError: true });
+        cameraId = data.id;
+      }
+      const label = { cameraId: cameraId || undefined, layoutSignature: card.signature };
+      await uploadCard(card.files, label, (done) => setProgress({ done, total: card.files.length }));
     },
+    onSuccess: () => setStaged(null),
     onSettled: async () => {
       setProgress(null);
-      await queryClient.invalidateQueries({ queryKey: importsKey });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: importsKey }),
+        queryClient.invalidateQueries({ queryKey: camerasKey }),
+      ]);
     },
   });
 
-  const start = (files: CardFile[]) => {
-    if (files.length > 0) run.mutate(files);
+  const start = async (files: CardFile[]) => {
+    if (files.length === 0) return;
+    const signature = layoutSignature(files);
+    setStaged({ files, signature, cameraId: unlabelled, newName: "" });
+    const cameraId = await identify(files, signature).catch(() => unlabelled);
+    setStaged((current) => (current?.files === files ? { ...current, cameraId } : current));
   };
 
   const onDrop = async (items: DataTransferItemList) => {
     const entries = [...items].flatMap((item) => item.webkitGetAsEntry() ?? []) as unknown as DropEntry[];
-    start(await collectDropped(entries));
+    await start(await collectDropped(entries));
   };
 
   return (
@@ -67,10 +98,56 @@ function CardPicker() {
         webkitdirectory=""
         hidden
         onChange={(event) => {
-          if (event.target.files) start(pickedCardFiles(event.target.files));
+          if (event.target.files) void start(pickedCardFiles(event.target.files));
           event.target.value = "";
         }}
       />
+      {staged && !run.isPending && (
+        <form
+          className="flex w-full flex-col gap-3 text-left"
+          onSubmit={(event) => {
+            event.preventDefault();
+            run.mutate(staged);
+          }}
+        >
+          <p className="text-sm text-slate-400">{staged.files.length} files found on the card.</p>
+          <label htmlFor="import-camera" className="text-sm text-slate-300">
+            Camera
+          </label>
+          <CameraSelect
+            id="import-camera"
+            value={staged.cameraId}
+            cameras={cameras}
+            allowNew
+            onChange={(cameraId) => setStaged({ ...staged, cameraId })}
+          />
+          {staged.cameraId === newCamera && (
+            <input
+              aria-label="Name for this Import's Camera"
+              placeholder="New Camera name"
+              value={staged.newName}
+              onChange={(event) => setStaged({ ...staged, newName: event.target.value })}
+              className="min-h-11 rounded-md border border-slate-700 bg-slate-900 px-3 text-slate-100"
+            />
+          )}
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              disabled={staged.cameraId === newCamera && !staged.newName.trim()}
+              className="min-h-11 rounded-md bg-sky-600 px-5 font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+            >
+              Import
+            </button>
+            <button
+              type="button"
+              onClick={() => setStaged(null)}
+              className="min-h-11 rounded-md bg-slate-800 px-4 text-slate-100 hover:bg-slate-700"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
       {progress && (
         <div className="flex w-full flex-col gap-1">
           <progress
@@ -124,7 +201,7 @@ function ImportList() {
                 className="flex min-h-11 min-w-0 flex-col gap-1 px-4 py-3"
               >
                 <span className="flex min-w-0 items-center gap-3">
-                  <span className="min-w-0 flex-1 truncate font-medium">{imp.directory}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium">{imp.cameraName ?? "Unlabelled"}</span>
                   <StatusBadge status={imp.status} />
                 </span>
                 <ImportStats imp={imp} />
@@ -146,6 +223,7 @@ export function CameraIngester() {
       <h1 className="text-2xl font-semibold">Camera Ingester</h1>
       <CardPicker />
       <ImportList />
+      <CamerasPanel />
     </div>
   );
 }
