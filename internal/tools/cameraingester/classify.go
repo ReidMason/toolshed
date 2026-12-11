@@ -12,6 +12,10 @@ const (
 	reasonProxy       = "proxy"
 )
 
+func validIgnoreReason(r string) bool {
+	return r == reasonUnsupported || r == reasonThumbnail || r == reasonProxy
+}
+
 var typeByExtension = map[string]string{
 	".arw": "raw", ".srf": "raw", ".sr2": "raw",
 	".jpg": "jpeg", ".jpeg": "jpeg",

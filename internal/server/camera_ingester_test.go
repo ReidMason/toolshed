@@ -297,6 +297,7 @@ func TestSecondImportIsRefusedWhileOneIsActive(t *testing.T) {
 		t.Fatalf("status = %d body = %q", resp.StatusCode, body)
 	}
 
+	uploadMedia(t, srv, first.ID, "DCIM/A.ARW", "1")
 	completeImport(t, srv, first.ID)
 	if resp, _ := startImportWithCardSize(t, srv, 0); resp.StatusCode != http.StatusCreated {
 		t.Fatalf("after complete status = %d", resp.StatusCode)

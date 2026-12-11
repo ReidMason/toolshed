@@ -72,12 +72,12 @@ func (d *MemoryDirectory) RemoveAll(_ context.Context, dir string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for p := range d.files {
-		if strings.HasPrefix(p, dir+"/") {
+		if p == dir || strings.HasPrefix(p, dir+"/") {
 			delete(d.files, p)
 		}
 	}
 	for p := range d.parts {
-		if strings.HasPrefix(p, dir+"/") {
+		if p == dir || strings.HasPrefix(p, dir+"/") {
 			delete(d.parts, p)
 		}
 	}
