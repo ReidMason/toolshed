@@ -43,6 +43,11 @@ func (s *fakeSelected) Remove(_ context.Context, path string) error {
 	return nil
 }
 
+func (s *fakeSelected) Exists(_ context.Context, path string) (bool, error) {
+	_, ok := s.files[path]
+	return ok, nil
+}
+
 func (s *fakeSelected) paths() []string {
 	var out []string
 	for p := range s.files {

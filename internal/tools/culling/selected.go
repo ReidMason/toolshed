@@ -2,6 +2,7 @@ package culling
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ type Selected interface {
 	// Put writes src at path with the given mtime and returns os.ErrExist rather than overwrite.
 	Put(ctx context.Context, path string, src io.Reader, mtime time.Time) error
 	Remove(ctx context.Context, path string) error
+	Exists(ctx context.Context, path string) (bool, error)
 }
 
 // DirectorySelected is a Selected backed by a directory on disk.
@@ -43,4 +45,12 @@ func (s DirectorySelected) Put(_ context.Context, path string, src io.Reader, mt
 
 func (s DirectorySelected) Remove(_ context.Context, path string) error {
 	return os.Remove(filepath.Join(s.dir, filepath.FromSlash(path)))
+}
+
+func (s DirectorySelected) Exists(_ context.Context, path string) (bool, error) {
+	_, err := os.Stat(filepath.Join(s.dir, filepath.FromSlash(path)))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
 }
