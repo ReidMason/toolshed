@@ -22,7 +22,7 @@ Or run the container image on port 8080.
 | `LISTEN_ADDR` | `:8080` | Address the HTTP server listens on |
 | `LOG_LEVEL`  | `info`  | `debug`, `info`, `warn` or `error` |
 | `LOG_FORMAT` | `text`  | `text` or `json`                |
-| `DATABASE_URL` | unset | Postgres connection string for the Files tool; unset keeps Bundles in memory |
+| `DATABASE_URL` | unset | Postgres connection string for Files, Snippets, Imports and Culling; unset keeps them in memory |
 | `S3_ENDPOINT` | unset | `host:port` of an S3-compatible service; unset keeps Files in memory |
 | `S3_BUCKET` | | Bucket for Files (created if missing); required with `S3_ENDPOINT` |
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | | Credentials; required with `S3_ENDPOINT` |
