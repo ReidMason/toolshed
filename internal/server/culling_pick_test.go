@@ -220,3 +220,17 @@ func TestANameClashGetsANumericSuffixAndNothingIsOverwritten(t *testing.T) {
 		t.Fatal("wrong copy removed")
 	}
 }
+
+func TestUnpickingLeavesAClusterDone(t *testing.T) {
+	vol := newFakeVolume()
+	vol.add("a.ARW", "2024-05-01T10:00:00Z")
+	srv := pickServer(t, vol, newFakeSelected())
+	scan(t, srv)
+	pickReq(t, srv, http.MethodPost, "a.ARW")
+	markDone(t, srv, doneClusters(t, srv)[0].ID)
+
+	pickReq(t, srv, http.MethodDelete, "a.ARW")
+	if got := doneClusters(t, srv); !got[0].Done || !got[0].Rejected {
+		t.Fatalf("clusters = %+v", got)
+	}
+}

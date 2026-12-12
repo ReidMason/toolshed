@@ -14,10 +14,11 @@ type Photo struct {
 	ModTime   time.Time
 	// CompanionModTime is the Companion's mtime, kept so a Pick can preserve it.
 	CompanionModTime time.Time
-	Picked           bool
 	// Picks are the paths of this Photo's copies in Selected; empty when not picked.
 	Picks      []string
 	CapturedAt time.Time
+	Picked     bool // a copy of this Photo is in Selected
+	Reviewed   bool // the user marked its Cluster Done
 }
 
 // groupBursts splits photos into runs where consecutive capture times are at most gap apart.

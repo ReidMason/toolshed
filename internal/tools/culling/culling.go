@@ -83,6 +83,7 @@ func (t Tool) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /scan", t.handleScan)
 	mux.HandleFunc("GET /clusters", t.handleListClusters)
 	mux.HandleFunc("GET /clusters/{id}", t.handleGetCluster)
+	mux.HandleFunc("POST /clusters/{id}/done", t.handleMarkDone)
 	mux.HandleFunc("POST /picks", t.handlePick)
 	mux.HandleFunc("DELETE /picks", t.handleUnpick)
 }
@@ -137,6 +138,9 @@ type clusterSummary struct {
 	FirstPhoto string    `json:"firstPhoto"`
 	StartedAt  time.Time `json:"startedAt"`
 	EndedAt    time.Time `json:"endedAt"`
+	Done       bool      `json:"done"`
+	Rejected   bool      `json:"rejected"`
+	PickCount  int       `json:"pickCount"`
 }
 
 type clusterDetail struct {
@@ -151,6 +155,9 @@ func summaryOf(c cluster) clusterSummary {
 		FirstPhoto: c.photos[0].Path,
 		StartedAt:  c.photos[0].CapturedAt,
 		EndedAt:    c.photos[len(c.photos)-1].CapturedAt,
+		Done:       c.done(),
+		Rejected:   c.rejected(),
+		PickCount:  c.pickCount(),
 	}
 }
 
@@ -186,12 +193,16 @@ func (t Tool) handleGetCluster(w http.ResponseWriter, r *http.Request) {
 		if c.id != r.PathValue("id") {
 			continue
 		}
-		d := clusterDetail{clusterSummary: summaryOf(c), Photos: make([]photoView, 0, len(c.photos))}
-		for _, p := range c.photos {
-			d.Photos = append(d.Photos, viewOf(p))
-		}
-		httpx.WriteJSON(w, d)
+		httpx.WriteJSON(w, detailOf(c))
 		return
 	}
 	http.NotFound(w, r)
+}
+
+func detailOf(c cluster) clusterDetail {
+	d := clusterDetail{clusterSummary: summaryOf(c), Photos: make([]photoView, 0, len(c.photos))}
+	for _, p := range c.photos {
+		d.Photos = append(d.Photos, viewOf(p))
+	}
+	return d
 }
