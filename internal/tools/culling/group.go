@@ -13,6 +13,8 @@ type Photo struct {
 	Size       int64
 	ModTime    time.Time
 	CapturedAt time.Time
+	Picked     bool // a copy of this Photo is in Selected
+	Reviewed   bool // the user marked its Cluster Done
 }
 
 // groupBursts splits photos into runs where consecutive capture times are at most gap apart.

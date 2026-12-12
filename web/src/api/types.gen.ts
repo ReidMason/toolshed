@@ -166,6 +166,15 @@ export type ClusterSummary = {
     firstPhoto: string;
     startedAt: string;
     endedAt: string;
+    /**
+     * Every Photo in the Cluster is reviewed
+     */
+    done: boolean;
+    /**
+     * Done with no Picks
+     */
+    rejected: boolean;
+    pickCount: number;
 };
 
 export type ClusterList = {
@@ -325,6 +334,31 @@ export type GetClusterResponses = {
 };
 
 export type GetClusterResponse = GetClusterResponses[keyof GetClusterResponses];
+
+export type MarkClusterDoneData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/culling/clusters/{id}/done';
+};
+
+export type MarkClusterDoneErrors = {
+    /**
+     * No such Cluster
+     */
+    404: unknown;
+};
+
+export type MarkClusterDoneResponses = {
+    /**
+     * The Cluster, now Done
+     */
+    200: ClusterDetail;
+};
+
+export type MarkClusterDoneResponse = MarkClusterDoneResponses[keyof MarkClusterDoneResponses];
 
 export type ListCamerasData = {
     body?: never;

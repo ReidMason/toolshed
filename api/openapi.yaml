@@ -66,6 +66,25 @@ paths:
                 $ref: "#/components/schemas/ClusterDetail"
         "404":
           description: No such Cluster
+  /api/culling/clusters/{id}/done:
+    post:
+      operationId: markClusterDone
+      summary: Mark every Photo in a Cluster reviewed
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The Cluster, now Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterDetail"
+        "404":
+          description: No such Cluster
   /api/camera-ingester/cameras:
     get:
       operationId: listCameras
@@ -900,7 +919,7 @@ components:
             type: string
     ClusterSummary:
       type: object
-      required: [id, photoCount, firstPhoto, startedAt, endedAt]
+      required: [id, photoCount, firstPhoto, startedAt, endedAt, done, rejected, pickCount]
       properties:
         id:
           type: string
@@ -915,6 +934,14 @@ components:
         endedAt:
           type: string
           format: date-time
+        done:
+          type: boolean
+          description: Every Photo in the Cluster is reviewed
+        rejected:
+          type: boolean
+          description: Done with no Picks
+        pickCount:
+          type: integer
     ClusterList:
       type: object
       required: [clusters]
