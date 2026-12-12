@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path"
 	"slices"
 	"strings"
+	"time"
 )
 
 // ScanResult summarises one Scan.
@@ -82,14 +84,20 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
+	start := time.Now()
+	var captureDur, warmDur, saveDur time.Duration
+	var warmed int
+
 	files, err := t.volume.List(ctx)
 	if err != nil {
 		return ScanResult{}, fmt.Errorf("list incoming: %w", err)
 	}
+	listDur := time.Since(start)
 	known, err := t.repo.List(ctx)
 	if err != nil {
 		return ScanResult{}, err
 	}
+	slog.InfoContext(ctx, "culling scan started", "files", len(files), "known", len(known), "list", listDur)
 	byPath := make(map[string]Photo, len(known))
 	for _, p := range known {
 		byPath[p.Path] = p
@@ -113,16 +121,24 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 			t.warmPreviews(ctx, kept)
 			continue
 		}
+		captureStart := time.Now()
 		captured, err := t.captureTime(ctx, p.Path)
+		captureDur += time.Since(captureStart)
 		if err != nil {
 			res.Unreadable = append(res.Unreadable, Unreadable{Path: p.Path, Error: err.Error()})
 			continue
 		}
 		p.CapturedAt = captured
-		t.warmPreviews(ctx, p)
+		warmStart := time.Now()
+		if t.warmPreviews(ctx, p) {
+			warmed++
+			warmDur += time.Since(warmStart)
+		}
+		saveStart := time.Now()
 		if err := t.repo.Save(ctx, p); err != nil {
 			return ScanResult{}, err
 		}
+		saveDur += time.Since(saveStart)
 		if exists {
 			res.Changed++
 		} else {
@@ -141,14 +157,22 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 	}
 	t.dropPreviews(vanished)
 	res.Removed = len(vanished)
+	slog.InfoContext(ctx, "culling scan finished",
+		"total", time.Since(start), "list", listDur, "capture_time", captureDur, "previews", warmDur, "save", saveDur,
+		"added", res.Added, "changed", res.Changed, "unchanged", res.Unchanged, "removed", res.Removed,
+		"unreadable", len(res.Unreadable), "previews_built", warmed)
 	return res, nil
 }
 
 // A failed warm is retried on the next Scan or request.
-func (t Tool) warmPreviews(ctx context.Context, p Photo) {
-	if _, ok := t.cachedPreviews(p); !ok {
-		_, _ = t.ensurePreviews(ctx, p)
+func (t Tool) warmPreviews(ctx context.Context, p Photo) bool {
+	if _, ok := t.cachedPreviews(p); ok {
+		return false
 	}
+	if _, err := t.ensurePreviews(ctx, p); err != nil {
+		slog.WarnContext(ctx, "culling warm previews", "path", p.Path, "error", err)
+	}
+	return true
 }
 
 func (t Tool) reconcileUnchanged(ctx context.Context, old, scanned Photo) (Photo, bool, error) {

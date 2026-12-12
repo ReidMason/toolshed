@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
 
 import { getBurst, markBurstReviewed } from "@/api/sdk.gen";
 import { textLinkClass } from "@/lib/classes";
@@ -24,7 +23,6 @@ function useMarkReviewed(number: number, onSuccess?: () => void) {
 
 const outlineButtonClass =
   "inline-flex min-h-11 items-center justify-center rounded-md border border-slate-600 px-4 font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-60";
-const dialogButtonClass = `${outlineButtonClass} flex-1`;
 
 function FailedAlert() {
   return (
@@ -34,41 +32,7 @@ function FailedAlert() {
   );
 }
 
-function MarkReviewedPrompt({ number, onDone, onCancel }: { number: number; onDone: () => void; onCancel: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const mark = useMarkReviewed(number, onDone);
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
-  return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="mark-reviewed-prompt"
-      onClose={onCancel}
-      className="m-auto w-[calc(100%-1rem)] max-w-sm rounded-xl border border-slate-700 bg-slate-900 p-5 text-slate-100 backdrop:bg-slate-950/70"
-    >
-      <h2 id="mark-reviewed-prompt" className="text-lg font-semibold">
-        No pictures selected. Mark as reviewed?
-      </h2>
-      {mark.error && (
-        <p className="mt-2">
-          <FailedAlert />
-        </p>
-      )}
-      <div className="mt-4 flex gap-2">
-        <button type="button" disabled={mark.isPending} onClick={() => mark.mutate()} className={dialogButtonClass}>
-          Mark reviewed
-        </button>
-        <button type="button" disabled={mark.isPending} onClick={onDone} className={dialogButtonClass}>
-          Skip
-        </button>
-      </div>
-    </dialog>
-  );
-}
-
-function MarkReviewedButton({ number }: { number: number }) {
-  const mark = useMarkReviewed(number);
+function MarkReviewedButton({ mark }: { mark: ReturnType<typeof useMarkReviewed> }) {
   return (
     <div className="flex items-center gap-2">
       <button
@@ -106,14 +70,16 @@ export function BurstPage() {
     const photo = data?.photos[index];
     if (photo) void navigate({ to: "/culling/review/$number", params: { number }, search: { photo: photo.path } });
   };
-  const [promptTarget, setPromptTarget] = useState<number | null>(null);
+  const mark = useMarkReviewed(burstNumber);
   const goToNeighbourBurst = (target: number) => {
     if (target >= 1 && (total === undefined || target <= total)) void goToBurst(target);
   };
   const goToNextBurst = () => {
     const target = burstNumber + 1;
-    if (data && !data.reviewed) setPromptTarget(target);
-    else if (total === undefined || target <= total) goToNeighbourBurst(target);
+    const pastLast = total !== undefined && target > total;
+    const advance = () => (pastLast ? void navigate({ to: "/culling" }) : goToNeighbourBurst(target));
+    if (data && !data.reviewed) mark.mutate(undefined, { onSuccess: advance });
+    else if (!pastLast) advance();
   };
   const swipe = useSwipeNav(
     openIndex >= 0
@@ -174,18 +140,7 @@ export function BurstPage() {
       <p className="text-sm text-slate-400">
         {data.photoCount} {data.photoCount === 1 ? "Photo" : "Photos"} · {data.reviewed ? "Reviewed" : "Unreviewed"}
       </p>
-      <MarkReviewedButton number={data.number} />
-      {promptTarget !== null && (
-        <MarkReviewedPrompt
-          number={data.number}
-          onDone={() => {
-            setPromptTarget(null);
-            if (total !== undefined && promptTarget > total) void navigate({ to: "/culling" });
-            else goToNeighbourBurst(promptTarget);
-          }}
-          onCancel={() => setPromptTarget(null)}
-        />
-      )}
+      <MarkReviewedButton mark={mark} />
       <ul className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {data.photos.map((photo) => (
           <li key={photo.path} className="relative min-w-0 overflow-hidden rounded-lg border border-slate-800">

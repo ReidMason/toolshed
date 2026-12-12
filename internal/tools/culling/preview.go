@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 )
 
 const (
@@ -79,14 +81,19 @@ func (t Tool) ensurePreviews(ctx context.Context, p Photo) (string, error) {
 		return dir, nil
 	}
 	dir, stamp := t.previewDir(p.Path), previewStamp(p)
+	start := time.Now()
 	src, err := t.previewSource(ctx, p)
 	if err != nil {
 		return "", err
 	}
+	sourceDur := time.Since(start)
+	thumbStart := time.Now()
 	thumb, err := makeThumbnail(src, thumbMaxEdge, thumbQuality)
 	if err != nil {
 		return "", err
 	}
+	thumbDur := time.Since(thumbStart)
+	writeStart := time.Now()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
@@ -95,6 +102,8 @@ func (t Tool) ensurePreviews(ctx context.Context, p Photo) (string, error) {
 			return "", err
 		}
 	}
+	slog.DebugContext(ctx, "culling previews built", "path", p.Path, "bytes", len(src),
+		"source", sourceDur, "thumbnail", thumbDur, "write", time.Since(writeStart))
 	return dir, nil
 }
 
