@@ -1,15 +1,25 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 
-import { getCluster } from "@/api/sdk.gen";
+import { getCluster, markClusterDone } from "@/api/sdk.gen";
 import { textLinkClass } from "@/lib/classes";
 import { NotFound } from "@/pages/NotFound";
 import { PhotoImage } from "@/tools/culling/PhotoImage";
+import { PickButton } from "@/tools/culling/PickButton";
+import { clusterStatus } from "@/tools/culling/lib/clusterStatus";
 import { photoImageUrl } from "@/tools/culling/lib/photoImageUrl";
+import { clustersKey } from "@/tools/culling/lib/queryKeys";
 
 export function ClusterPage() {
   const { id } = useParams({ from: "/culling/$id" });
   const { photo: openPath } = useSearch({ from: "/culling/$id" });
+  const queryClient = useQueryClient();
+  const markDone = useMutation({
+    mutationFn: async () => {
+      await markClusterDone({ path: { id }, throwOnError: true });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: clustersKey }),
+  });
   const { data, error, isPending } = useQuery({
     queryKey: ["culling", "clusters", id],
     queryFn: async () => {
@@ -52,6 +62,7 @@ export function ClusterPage() {
           <a href={photoImageUrl("preview", open.path)} target="_blank" rel="noreferrer" className={textLinkClass}>
             Open full size
           </a>
+          <PickButton path={open.path} picked={open.picked} />
         </div>
       </div>
     );
@@ -65,6 +76,24 @@ export function ClusterPage() {
       <h1 className="text-2xl font-semibold">
         {data.photoCount} {data.photoCount === 1 ? "Photo" : "Photos"}
       </h1>
+      <div className="flex min-w-0 flex-wrap items-center gap-3">
+        <span className={data.done ? "text-emerald-400" : "text-slate-400"}>{clusterStatus(data)}</span>
+        {!data.done && (
+          <button
+            type="button"
+            disabled={markDone.isPending}
+            onClick={() => markDone.mutate()}
+            className="inline-flex min-h-11 items-center rounded-md bg-sky-600 px-4 font-medium text-white hover:bg-sky-500 disabled:opacity-60"
+          >
+            Mark Done
+          </button>
+        )}
+        {markDone.error && (
+          <p role="alert" className="text-sm text-red-400">
+            Could not mark Done
+          </p>
+        )}
+      </div>
       <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {data.photos.map((photo) => (
           <li key={photo.path} className="min-w-0 overflow-hidden rounded-lg border border-slate-800">
@@ -82,6 +111,9 @@ export function ClusterPage() {
                 </span>
               </span>
             </Link>
+            <div className="px-4 pb-3">
+              <PickButton path={photo.path} picked={photo.picked} />
+            </div>
           </li>
         ))}
       </ul>

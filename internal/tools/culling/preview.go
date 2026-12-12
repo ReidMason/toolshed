@@ -118,28 +118,15 @@ func (t Tool) dropPreviews(paths []string) {
 	}
 }
 
-func (t Tool) findPhoto(ctx context.Context, path string) (Photo, bool, error) {
-	photos, err := t.repo.List(ctx)
-	if err != nil {
-		return Photo{}, false, err
-	}
-	for _, p := range photos {
-		if p.Path == path {
-			return p, true, nil
-		}
-	}
-	return Photo{}, false, nil
-}
-
 func (t Tool) servePhotoImage(file string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		p, ok, err := t.findPhoto(r.Context(), r.URL.Query().Get("path"))
-		if err != nil {
-			http.Error(w, "find photo failed", http.StatusInternalServerError)
+		p, err := t.findPhoto(r.Context(), r.URL.Query().Get("path"))
+		if errors.Is(err, errPhotoNotFound) {
+			http.NotFound(w, r)
 			return
 		}
-		if !ok {
-			http.NotFound(w, r)
+		if err != nil {
+			http.Error(w, "find photo failed", http.StatusInternalServerError)
 			return
 		}
 		dir, err := t.ensurePreviews(r.Context(), p)

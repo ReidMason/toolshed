@@ -68,6 +68,7 @@ func pairPhotos(files []VolumeFile) []Photo {
 			p := Photo{Path: r.Path, Size: r.Size, ModTime: r.ModTime}
 			if i == 0 && len(g.jpegs) > 0 {
 				p.Companion = g.jpegs[0].Path
+				p.CompanionModTime = g.jpegs[0].ModTime
 			}
 			photos = append(photos, p)
 		}

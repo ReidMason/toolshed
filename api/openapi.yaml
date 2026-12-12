@@ -66,6 +66,67 @@ paths:
                 $ref: "#/components/schemas/ClusterDetail"
         "404":
           description: No such Cluster
+  /api/culling/clusters/{id}/done:
+    post:
+      operationId: markClusterDone
+      summary: Mark every Photo in a Cluster reviewed
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The Cluster, now Done
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterDetail"
+        "404":
+          description: No such Cluster
+  /api/culling/picks:
+    post:
+      operationId: pickPhoto
+      summary: Pick a Photo, copying its original file (and JPEG companion) into Selected; a no-op when already picked
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path:
+                  type: string
+                  description: Path of the Photo, relative to Incoming
+      responses:
+        "200":
+          description: The Photo, now picked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterPhoto"
+        "404":
+          description: No such Photo
+    delete:
+      operationId: unpickPhoto
+      summary: Un-pick a Photo, deleting only its copies in Selected; leaves reviewed state alone
+      parameters:
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The Photo, now not picked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterPhoto"
+        "404":
+          description: No such Photo
   /api/culling/photos/preview:
     get:
       operationId: getPhotoPreview
@@ -940,7 +1001,7 @@ components:
             type: string
     ClusterSummary:
       type: object
-      required: [id, photoCount, firstPhoto, startedAt, endedAt]
+      required: [id, photoCount, firstPhoto, startedAt, endedAt, done, rejected, pickCount]
       properties:
         id:
           type: string
@@ -955,6 +1016,14 @@ components:
         endedAt:
           type: string
           format: date-time
+        done:
+          type: boolean
+          description: Every Photo in the Cluster is reviewed
+        rejected:
+          type: boolean
+          description: Done with no Picks
+        pickCount:
+          type: integer
     ClusterList:
       type: object
       required: [clusters]
@@ -965,8 +1034,10 @@ components:
             $ref: "#/components/schemas/ClusterSummary"
     ClusterPhoto:
       type: object
-      required: [path, capturedAt]
+      required: [path, capturedAt, picked]
       properties:
+        picked:
+          type: boolean
         path:
           type: string
           description: Path of the RAW (or lone JPEG), relative to Incoming

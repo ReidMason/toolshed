@@ -33,6 +33,8 @@ type Tool struct {
 	repo     Repository
 	burstGap time.Duration
 	scanMu   *sync.Mutex
+	selected Selected
+	pickMu   *sync.Mutex
 }
 
 // Option overrides a default adapter or threshold.
@@ -66,6 +68,8 @@ func New(dataDir string, opts ...Option) (Tool, error) {
 		repo:     NewMemoryRepository(),
 		burstGap: DefaultBurstGap,
 		scanMu:   &sync.Mutex{},
+		selected: NewDirectorySelected(filepath.Join(root, "selected")),
+		pickMu:   &sync.Mutex{},
 	}
 	for _, o := range opts {
 		o(&t)
@@ -81,6 +85,9 @@ func (t Tool) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /scan", t.handleScan)
 	mux.HandleFunc("GET /clusters", t.handleListClusters)
 	mux.HandleFunc("GET /clusters/{id}", t.handleGetCluster)
+	mux.HandleFunc("POST /clusters/{id}/done", t.handleMarkDone)
+	mux.HandleFunc("POST /picks", t.handlePick)
+	mux.HandleFunc("DELETE /picks", t.handleUnpick)
 	mux.HandleFunc("GET /photos/preview", t.servePhotoImage(previewFile))
 	mux.HandleFunc("GET /photos/thumbnail", t.servePhotoImage(thumbFile))
 }
@@ -122,6 +129,11 @@ type photoView struct {
 	Path       string    `json:"path"`
 	Companion  string    `json:"companion,omitempty"`
 	CapturedAt time.Time `json:"capturedAt"`
+	Picked     bool      `json:"picked"`
+}
+
+func viewOf(p Photo) photoView {
+	return photoView{Path: p.Path, Companion: p.Companion, CapturedAt: p.CapturedAt, Picked: p.Picked}
 }
 
 type clusterSummary struct {
@@ -130,6 +142,9 @@ type clusterSummary struct {
 	FirstPhoto string    `json:"firstPhoto"`
 	StartedAt  time.Time `json:"startedAt"`
 	EndedAt    time.Time `json:"endedAt"`
+	Done       bool      `json:"done"`
+	Rejected   bool      `json:"rejected"`
+	PickCount  int       `json:"pickCount"`
 }
 
 type clusterDetail struct {
@@ -144,6 +159,9 @@ func summaryOf(c cluster) clusterSummary {
 		FirstPhoto: c.photos[0].Path,
 		StartedAt:  c.photos[0].CapturedAt,
 		EndedAt:    c.photos[len(c.photos)-1].CapturedAt,
+		Done:       c.done(),
+		Rejected:   c.rejected(),
+		PickCount:  c.pickCount(),
 	}
 }
 
@@ -179,12 +197,16 @@ func (t Tool) handleGetCluster(w http.ResponseWriter, r *http.Request) {
 		if c.id != r.PathValue("id") {
 			continue
 		}
-		d := clusterDetail{clusterSummary: summaryOf(c), Photos: make([]photoView, 0, len(c.photos))}
-		for _, p := range c.photos {
-			d.Photos = append(d.Photos, photoView{Path: p.Path, Companion: p.Companion, CapturedAt: p.CapturedAt})
-		}
-		httpx.WriteJSON(w, d)
+		httpx.WriteJSON(w, detailOf(c))
 		return
 	}
 	http.NotFound(w, r)
+}
+
+func detailOf(c cluster) clusterDetail {
+	d := clusterDetail{clusterSummary: summaryOf(c), Photos: make([]photoView, 0, len(c.photos))}
+	for _, p := range c.photos {
+		d.Photos = append(d.Photos, viewOf(p))
+	}
+	return d
 }

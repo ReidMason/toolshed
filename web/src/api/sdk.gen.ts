@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { CheckMediaData, CheckMediaErrors, CheckMediaResponses, CompleteImportData, CompleteImportErrors, CompleteImportResponses, CreateBundleData, CreateBundleErrors, CreateBundleResponses, CreateCameraData, CreateCameraErrors, CreateCameraResponses, CreateSnippetData, CreateSnippetErrors, CreateSnippetResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DeleteImportData, DeleteImportErrors, DeleteImportResponses, DeleteSnippetData, DeleteSnippetErrors, DeleteSnippetResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetClusterData, GetClusterErrors, GetClusterResponses, GetHealthData, GetHealthResponses, GetImportData, GetImportErrors, GetImportResponses, GetMediaOffsetData, GetMediaOffsetErrors, GetMediaOffsetResponses, GetPhotoPreviewData, GetPhotoPreviewErrors, GetPhotoPreviewResponses, GetPhotoThumbnailData, GetPhotoThumbnailErrors, GetPhotoThumbnailResponses, GetSnippetData, GetSnippetErrors, GetSnippetRawData, GetSnippetRawErrors, GetSnippetRawResponses, GetSnippetResponses, IdentifyCameraData, IdentifyCameraResponses, ListBundlesData, ListBundlesResponses, ListCamerasData, ListCamerasResponses, ListClustersData, ListClustersResponses, ListImportsData, ListImportsResponses, ListSnippetsData, ListSnippetsResponses, ListToolsData, ListToolsResponses, ListVerifiedMediaData, ListVerifiedMediaErrors, ListVerifiedMediaResponses, RelabelImportData, RelabelImportErrors, RelabelImportResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses, RenameCameraData, RenameCameraErrors, RenameCameraResponses, RenameImportData, RenameImportErrors, RenameImportResponses, RenameSnippetData, RenameSnippetErrors, RenameSnippetResponses, ScanIncomingData, ScanIncomingResponses, StartImportData, StartImportErrors, StartImportResponses, UploadMediaData, UploadMediaErrors, UploadMediaResponses } from './types.gen';
+import type { CheckMediaData, CheckMediaErrors, CheckMediaResponses, CompleteImportData, CompleteImportErrors, CompleteImportResponses, CreateBundleData, CreateBundleErrors, CreateBundleResponses, CreateCameraData, CreateCameraErrors, CreateCameraResponses, CreateSnippetData, CreateSnippetErrors, CreateSnippetResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DeleteImportData, DeleteImportErrors, DeleteImportResponses, DeleteSnippetData, DeleteSnippetErrors, DeleteSnippetResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetClusterData, GetClusterErrors, GetClusterResponses, GetHealthData, GetHealthResponses, GetImportData, GetImportErrors, GetImportResponses, GetMediaOffsetData, GetMediaOffsetErrors, GetMediaOffsetResponses, GetPhotoPreviewData, GetPhotoPreviewErrors, GetPhotoPreviewResponses, GetPhotoThumbnailData, GetPhotoThumbnailErrors, GetPhotoThumbnailResponses, GetSnippetData, GetSnippetErrors, GetSnippetRawData, GetSnippetRawErrors, GetSnippetRawResponses, GetSnippetResponses, IdentifyCameraData, IdentifyCameraResponses, ListBundlesData, ListBundlesResponses, ListCamerasData, ListCamerasResponses, ListClustersData, ListClustersResponses, ListImportsData, ListImportsResponses, ListSnippetsData, ListSnippetsResponses, ListToolsData, ListToolsResponses, ListVerifiedMediaData, ListVerifiedMediaErrors, ListVerifiedMediaResponses, MarkClusterDoneData, MarkClusterDoneErrors, MarkClusterDoneResponses, PickPhotoData, PickPhotoErrors, PickPhotoResponses, RelabelImportData, RelabelImportErrors, RelabelImportResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses, RenameCameraData, RenameCameraErrors, RenameCameraResponses, RenameImportData, RenameImportErrors, RenameImportResponses, RenameSnippetData, RenameSnippetErrors, RenameSnippetResponses, ScanIncomingData, ScanIncomingResponses, StartImportData, StartImportErrors, StartImportResponses, UnpickPhotoData, UnpickPhotoErrors, UnpickPhotoResponses, UploadMediaData, UploadMediaErrors, UploadMediaResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -42,6 +42,28 @@ export const listClusters = <ThrowOnError extends boolean = false>(options?: Opt
  * Get a Cluster with its Photos in capture-time order
  */
 export const getCluster = <ThrowOnError extends boolean = false>(options: Options<GetClusterData, ThrowOnError>): RequestResult<GetClusterResponses, GetClusterErrors, ThrowOnError> => (options.client ?? client).get<GetClusterResponses, GetClusterErrors, ThrowOnError>({ url: '/api/culling/clusters/{id}', ...options });
+
+/**
+ * Mark every Photo in a Cluster reviewed
+ */
+export const markClusterDone = <ThrowOnError extends boolean = false>(options: Options<MarkClusterDoneData, ThrowOnError>): RequestResult<MarkClusterDoneResponses, MarkClusterDoneErrors, ThrowOnError> => (options.client ?? client).post<MarkClusterDoneResponses, MarkClusterDoneErrors, ThrowOnError>({ url: '/api/culling/clusters/{id}/done', ...options });
+
+/**
+ * Un-pick a Photo, deleting only its copies in Selected; leaves reviewed state alone
+ */
+export const unpickPhoto = <ThrowOnError extends boolean = false>(options: Options<UnpickPhotoData, ThrowOnError>): RequestResult<UnpickPhotoResponses, UnpickPhotoErrors, ThrowOnError> => (options.client ?? client).delete<UnpickPhotoResponses, UnpickPhotoErrors, ThrowOnError>({ url: '/api/culling/picks', ...options });
+
+/**
+ * Pick a Photo, copying its original file (and JPEG companion) into Selected; a no-op when already picked
+ */
+export const pickPhoto = <ThrowOnError extends boolean = false>(options: Options<PickPhotoData, ThrowOnError>): RequestResult<PickPhotoResponses, PickPhotoErrors, ThrowOnError> => (options.client ?? client).post<PickPhotoResponses, PickPhotoErrors, ThrowOnError>({
+    url: '/api/culling/picks',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * The full-size JPEG preview of a Photo (Culling Tool, present only when DATA_DIR is set)

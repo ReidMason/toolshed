@@ -166,6 +166,15 @@ export type ClusterSummary = {
     firstPhoto: string;
     startedAt: string;
     endedAt: string;
+    /**
+     * Every Photo in the Cluster is reviewed
+     */
+    done: boolean;
+    /**
+     * Done with no Picks
+     */
+    rejected: boolean;
+    pickCount: number;
 };
 
 export type ClusterList = {
@@ -173,6 +182,7 @@ export type ClusterList = {
 };
 
 export type ClusterPhoto = {
+    picked: boolean;
     /**
      * Path of the RAW (or lone JPEG), relative to Incoming
      */
@@ -325,6 +335,84 @@ export type GetClusterResponses = {
 };
 
 export type GetClusterResponse = GetClusterResponses[keyof GetClusterResponses];
+
+export type MarkClusterDoneData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/culling/clusters/{id}/done';
+};
+
+export type MarkClusterDoneErrors = {
+    /**
+     * No such Cluster
+     */
+    404: unknown;
+};
+
+export type MarkClusterDoneResponses = {
+    /**
+     * The Cluster, now Done
+     */
+    200: ClusterDetail;
+};
+
+export type MarkClusterDoneResponse = MarkClusterDoneResponses[keyof MarkClusterDoneResponses];
+
+export type UnpickPhotoData = {
+    body?: never;
+    path?: never;
+    query: {
+        path: string;
+    };
+    url: '/api/culling/picks';
+};
+
+export type UnpickPhotoErrors = {
+    /**
+     * No such Photo
+     */
+    404: unknown;
+};
+
+export type UnpickPhotoResponses = {
+    /**
+     * The Photo, now not picked
+     */
+    200: ClusterPhoto;
+};
+
+export type UnpickPhotoResponse = UnpickPhotoResponses[keyof UnpickPhotoResponses];
+
+export type PickPhotoData = {
+    body: {
+        /**
+         * Path of the Photo, relative to Incoming
+         */
+        path: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/culling/picks';
+};
+
+export type PickPhotoErrors = {
+    /**
+     * No such Photo
+     */
+    404: unknown;
+};
+
+export type PickPhotoResponses = {
+    /**
+     * The Photo, now picked
+     */
+    200: ClusterPhoto;
+};
+
+export type PickPhotoResponse = PickPhotoResponses[keyof PickPhotoResponses];
 
 export type GetPhotoPreviewData = {
     body?: never;
