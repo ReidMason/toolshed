@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"image"
+	"image/color"
 	"image/jpeg"
 	"testing"
 )
@@ -82,4 +83,24 @@ func TestEmbeddedPreviewReaderRejectsFilesWithoutAJpeg(t *testing.T) {
 			}
 		})
 	}
+}
+
+// gradientJPEG paints a horizontal brightness ramp, or its mirror image when flip is set.
+func gradientJPEG(t *testing.T, w, h int, flip bool) []byte {
+	t.Helper()
+	img := image.NewGray(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			v := x * 255 / (w - 1)
+			if flip {
+				v = 255 - v
+			}
+			img.SetGray(x, y, color.Gray{Y: uint8(v)})
+		}
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, nil); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
 }

@@ -195,7 +195,12 @@ export type ClusterPhoto = {
 };
 
 export type ClusterDetail = ClusterSummary & {
-    photos: Array<ClusterPhoto>;
+    photos: Array<ClusterPhoto & {
+        /**
+         * Zero-based index of the Burst within the Cluster, for drawing dividers
+         */
+        burst: number;
+    }>;
 };
 
 export type UnreadableFile = {

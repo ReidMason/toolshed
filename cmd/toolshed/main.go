@@ -102,7 +102,11 @@ func run() error {
 
 	tools := server.DefaultTools(repo, store, snippetRepo, importRepo, mediaDir)
 	if cfg.DataDir != "" {
-		cullingTool, err := culling.New(cfg.DataDir)
+		cullingTool, err := culling.New(cfg.DataDir,
+			culling.WithBurstGap(cfg.BurstGap),
+			culling.WithMergeWindow(cfg.MergeWindow),
+			culling.WithSimilarityCutoff(cfg.SimilarityCutoff),
+		)
 		if err != nil {
 			return err
 		}

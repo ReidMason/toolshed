@@ -68,13 +68,19 @@ func (t Tool) previewSource(ctx context.Context, p Photo) ([]byte, error) {
 	return t.readAll(ctx, p.Companion)
 }
 
+// cachedPreviews returns the cache directory for p when it already holds a current preview.
+func (t Tool) cachedPreviews(p Photo) (string, bool) {
+	dir := t.previewDir(p.Path)
+	current, err := os.ReadFile(filepath.Join(dir, stampFile))
+	return dir, err == nil && string(current) == previewStamp(p)
+}
+
 // ensurePreviews returns the cache directory holding a current preview and thumbnail for p, generating them when absent or stale.
 func (t Tool) ensurePreviews(ctx context.Context, p Photo) (string, error) {
-	dir := t.previewDir(p.Path)
-	stamp := previewStamp(p)
-	if current, err := os.ReadFile(filepath.Join(dir, stampFile)); err == nil && string(current) == stamp {
+	if dir, ok := t.cachedPreviews(p); ok {
 		return dir, nil
 	}
+	dir, stamp := t.previewDir(p.Path), previewStamp(p)
 	src, err := t.previewSource(ctx, p)
 	if err != nil {
 		return "", err

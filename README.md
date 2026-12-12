@@ -30,6 +30,9 @@ Or run the container image on port 8080.
 | `S3_USE_SSL` | `false` | `true` to use https |
 | `MEDIA_DIR` | unset | Directory Camera Ingester Media is stored in (mount a volume here); unset keeps Media in memory |
 | `DATA_DIR` | unset | Existing directory mounted as the data volume; unset hides the Culling Tool |
+| `BURST_GAP` | `2s` | Longest capture-time gap between neighbouring Photos in one Burst |
+| `MERGE_WINDOW` | `10s` | Longest pause between Bursts that can still merge into one Cluster |
+| `SIMILARITY_CUTOFF` | `12` | Most bits (0 to 64) two Bursts' similarity signatures may differ by and still merge; lower is stricter |
 
 ## Data directory
 

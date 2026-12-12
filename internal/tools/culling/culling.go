@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -18,6 +19,12 @@ import (
 
 // DefaultBurstGap is the largest capture-time gap between neighbouring Photos in one Burst.
 const DefaultBurstGap = 2 * time.Second
+
+// Defaults for grouping Bursts into Clusters.
+const (
+	DefaultMergeWindow      = 10 * time.Second
+	DefaultSimilarityCutoff = 12
+)
 
 // RawReader reads a Photo's capture time from its file contents.
 type RawReader interface {
@@ -32,9 +39,14 @@ type Tool struct {
 	previews PreviewReader
 	repo     Repository
 	burstGap time.Duration
-	scanMu   *sync.Mutex
-	selected Selected
-	pickMu   *sync.Mutex
+	// mergeWindow is the longest pause between Bursts that can still merge into one Cluster.
+	mergeWindow time.Duration
+	// similarityCutoff is the most signature bits two Bursts may differ by and still merge.
+	similarityCutoff int
+	signer           Signer
+	scanMu           *sync.Mutex
+	selected         Selected
+	pickMu           *sync.Mutex
 }
 
 // Option overrides a default adapter or threshold.
@@ -52,6 +64,12 @@ func WithRepository(r Repository) Option { return func(t *Tool) { t.repo = r } }
 // WithBurstGap overrides DefaultBurstGap.
 func WithBurstGap(d time.Duration) Option { return func(t *Tool) { t.burstGap = d } }
 
+// WithMergeWindow overrides DefaultMergeWindow.
+func WithMergeWindow(d time.Duration) Option { return func(t *Tool) { t.mergeWindow = d } }
+
+// WithSimilarityCutoff overrides DefaultSimilarityCutoff, in differing signature bits out of SignatureBits.
+func WithSimilarityCutoff(bits int) Option { return func(t *Tool) { t.similarityCutoff = bits } }
+
 // New prepares the Culling subdirectories under dataDir and builds the tool.
 func New(dataDir string, opts ...Option) (Tool, error) {
 	root := filepath.Join(dataDir, "culling")
@@ -61,15 +79,18 @@ func New(dataDir string, opts ...Option) (Tool, error) {
 		}
 	}
 	t := Tool{
-		root:     root,
-		volume:   NewDirectoryVolume(filepath.Join(root, "incoming")),
-		reader:   ExifReader{},
-		previews: EmbeddedPreviewReader{},
-		repo:     NewMemoryRepository(),
-		burstGap: DefaultBurstGap,
-		scanMu:   &sync.Mutex{},
-		selected: NewDirectorySelected(filepath.Join(root, "selected")),
-		pickMu:   &sync.Mutex{},
+		root:             root,
+		volume:           NewDirectoryVolume(filepath.Join(root, "incoming")),
+		reader:           ExifReader{},
+		previews:         EmbeddedPreviewReader{},
+		repo:             NewMemoryRepository(),
+		burstGap:         DefaultBurstGap,
+		mergeWindow:      DefaultMergeWindow,
+		similarityCutoff: DefaultSimilarityCutoff,
+		signer:           PerceptualSigner{},
+		scanMu:           &sync.Mutex{},
+		selected:         NewDirectorySelected(filepath.Join(root, "selected")),
+		pickMu:           &sync.Mutex{},
 	}
 	for _, o := range opts {
 		o(&t)
@@ -101,10 +122,11 @@ func (t Tool) captureTime(ctx context.Context, path string) (time.Time, error) {
 	return t.reader.CaptureTime(f)
 }
 
-// cluster is a Burst shown as a Cluster; later tickets merge neighbouring Bursts.
+// cluster is one or more neighbouring Bursts that look alike; photos is them flattened in capture order.
 type cluster struct {
 	id     string
 	photos []Photo
+	bursts [][]Photo
 }
 
 func clusterID(first Photo) string {
@@ -118,9 +140,11 @@ func (t Tool) clusters(ctx context.Context) ([]cluster, error) {
 		return nil, err
 	}
 	bursts := groupBursts(photos, t.burstGap)
-	out := make([]cluster, 0, len(bursts))
-	for _, b := range bursts {
-		out = append(out, cluster{id: clusterID(b[0]), photos: b})
+	merged := mergeBursts(bursts, t.mergeWindow, t.similarityCutoff)
+	out := make([]cluster, 0, len(merged))
+	for _, bs := range merged {
+		flat := slices.Concat(bs...)
+		out = append(out, cluster{id: clusterID(flat[0]), photos: flat, bursts: bs})
 	}
 	return out, nil
 }
@@ -147,9 +171,14 @@ type clusterSummary struct {
 	PickCount  int       `json:"pickCount"`
 }
 
+type detailPhoto struct {
+	photoView
+	Burst int `json:"burst"`
+}
+
 type clusterDetail struct {
 	clusterSummary
-	Photos []photoView `json:"photos"`
+	Photos []detailPhoto `json:"photos"`
 }
 
 func summaryOf(c cluster) clusterSummary {
@@ -204,9 +233,11 @@ func (t Tool) handleGetCluster(w http.ResponseWriter, r *http.Request) {
 }
 
 func detailOf(c cluster) clusterDetail {
-	d := clusterDetail{clusterSummary: summaryOf(c), Photos: make([]photoView, 0, len(c.photos))}
-	for _, p := range c.photos {
-		d.Photos = append(d.Photos, viewOf(p))
+	d := clusterDetail{clusterSummary: summaryOf(c), Photos: make([]detailPhoto, 0, len(c.photos))}
+	for i, b := range c.bursts {
+		for _, p := range b {
+			d.Photos = append(d.Photos, detailPhoto{photoView: viewOf(p), Burst: i})
+		}
 	}
 	return d
 }
