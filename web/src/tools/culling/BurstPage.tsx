@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useParams, useSearch } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import { getBurst, markBurstReviewed } from "@/api/sdk.gen";
 import { textLinkClass } from "@/lib/classes";
-import { NotFound } from "@/pages/NotFound";
+import { BurstNav, useBurstCount, useGoToBurst } from "@/tools/culling/BurstNav";
 import { PhotoImage } from "@/tools/culling/PhotoImage";
 import { PickButton } from "@/tools/culling/PickButton";
 import { photoImageUrl } from "@/tools/culling/lib/photoImageUrl";
 import { burstsKey } from "@/tools/culling/lib/queryKeys";
+import { useSwipeNav } from "@/tools/culling/lib/useSwipeNav";
 
 function MarkReviewedButton({ number }: { number: number }) {
   const queryClient = useQueryClient();
@@ -47,18 +48,34 @@ export function BurstPage() {
     },
   });
 
-  if (!/^[1-9]\d*$/.test(number)) return <NotFound />;
+  const total = useBurstCount();
+  const navigate = useNavigate();
+  const goToBurst = useGoToBurst();
+  const burstNumber = Number(number);
+  const openIndex = data ? data.photos.findIndex((photo) => photo.path === openPath) : -1;
+  const goToPhoto = (index: number) => {
+    const photo = data?.photos[index];
+    if (photo) void navigate({ to: "/culling/review/$number", params: { number }, search: { photo: photo.path } });
+  };
+  const goToNeighbourBurst = (target: number) => {
+    if (target >= 1 && (total === undefined || target <= total)) void goToBurst(target);
+  };
+  const swipe = useSwipeNav(
+    openIndex >= 0
+      ? { onPrevious: () => goToPhoto(openIndex - 1), onNext: () => goToPhoto(openIndex + 1) }
+      : { onPrevious: () => goToNeighbourBurst(burstNumber - 1), onNext: () => goToNeighbourBurst(burstNumber + 1) },
+  );
+
+  if (!/^[1-9]\d*$/.test(number) || data === null) return <Navigate to="/culling" replace />;
   if (isPending) return <p className="text-slate-400">Loading</p>;
   if (error) return <p className="text-red-400">Backend unavailable</p>;
-  if (data === null) return <NotFound />;
 
-  const openIndex = data.photos.findIndex((photo) => photo.path === openPath);
   if (openIndex >= 0) {
     const open = data.photos[openIndex];
     const previous = data.photos[openIndex - 1];
     const next = data.photos[openIndex + 1];
     return (
-      <div className="flex min-w-0 max-w-5xl flex-col gap-4">
+      <div {...swipe} className="flex min-w-0 max-w-5xl touch-pan-y flex-col gap-4">
         <Link to="/culling/review/$number" params={{ number }} search={{}} className={textLinkClass}>
           Back to Burst {number}
         </Link>
@@ -87,10 +104,16 @@ export function BurstPage() {
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div {...swipe} className="flex min-w-0 touch-pan-y flex-col gap-4">
       <Link to="/culling" className={textLinkClass}>
         Back to Bursts
       </Link>
+      <BurstNav
+        number={burstNumber}
+        total={total}
+        onPrevious={() => goToNeighbourBurst(burstNumber - 1)}
+        onNext={() => goToNeighbourBurst(burstNumber + 1)}
+      />
       <h1 className="text-2xl font-semibold">Burst {data.number}</h1>
       <p className="text-sm text-slate-400">
         {data.photoCount} {data.photoCount === 1 ? "Photo" : "Photos"} · {data.reviewed ? "Reviewed" : "Unreviewed"}
