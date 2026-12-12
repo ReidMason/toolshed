@@ -34,14 +34,12 @@ func solidJPEG(t *testing.T, w, h int) []byte {
 	return buf.Bytes()
 }
 
-// fixedTimeReader gives every file the same capture time so file content can be real JPEG bytes.
 type fixedTimeReader struct{}
 
 func (fixedTimeReader) CaptureTime(io.Reader) (time.Time, error) {
 	return time.Date(2024, 5, 1, 10, 0, 0, 0, time.UTC), nil
 }
 
-// fakePreviewReader treats file content as "<name>" and returns the registered JPEG for it.
 type fakePreviewReader struct {
 	previews map[string][]byte
 	calls    int

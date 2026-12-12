@@ -2,8 +2,8 @@ package culling
 
 import "time"
 
-// mergeBursts groups time-ordered adjacent Bursts into Clusters. A Burst joins the previous one when the pause between
-// them (last Photo to first Photo) is at most window and their facing Photos' signatures differ by at most cutoff bits.
+// mergeBursts joins adjacent Bursts into a Cluster when the pause is within window and facing signatures differ by at
+// most cutoff bits.
 func mergeBursts(bursts [][]Photo, window time.Duration, cutoff int) [][][]Photo {
 	clusters := [][][]Photo{}
 	for i, b := range bursts {

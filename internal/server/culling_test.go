@@ -70,9 +70,10 @@ func TestCullingCreatesItsSubdirectoriesUnderTheDataDirectory(t *testing.T) {
 }
 
 type fakeVolume struct {
-	files map[string]fakeFile
-	edits int
-	opens int
+	files   map[string]fakeFile
+	edits   int
+	opens   int
+	listErr error
 }
 
 type fakeFile struct {
@@ -82,13 +83,15 @@ type fakeFile struct {
 
 func newFakeVolume() *fakeVolume { return &fakeVolume{files: map[string]fakeFile{}} }
 
-// add places a file whose content is its capture time, or any other text for an unreadable file.
 func (v *fakeVolume) add(path, content string) {
 	v.edits++
 	v.files[path] = fakeFile{content: content, mtime: time.Date(2024, 1, 1, 0, 0, v.edits, 0, time.UTC)}
 }
 
 func (v *fakeVolume) List(context.Context) ([]culling.VolumeFile, error) {
+	if v.listErr != nil {
+		return nil, v.listErr
+	}
 	var out []culling.VolumeFile
 	for p, f := range v.files {
 		out = append(out, culling.VolumeFile{Path: p, Size: int64(len(f.content)), ModTime: f.mtime})

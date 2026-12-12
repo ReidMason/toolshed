@@ -16,7 +16,6 @@ import (
 	"github.com/ReidMason/toolshed/internal/tools/culling"
 )
 
-// tonedReader reads files written as "<RFC3339 capture time>|<tone>" and previews them as a JPEG whose width is the tone.
 type tonedReader struct{}
 
 func (tonedReader) CaptureTime(r io.Reader) (time.Time, error) {
@@ -45,7 +44,6 @@ func (tonedReader) Preview(r io.Reader) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// toneSigner signs a preview by its width: the signature distance between two previews is the difference of their widths.
 type toneSigner struct{}
 
 func (toneSigner) Signature(data []byte) ([]byte, error) {

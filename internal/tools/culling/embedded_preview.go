@@ -19,8 +19,7 @@ const (
 	maxIFDChain     = 8
 )
 
-// EmbeddedPreviewReader pulls the largest embedded JPEG out of a TIFF-based RAW,
-// falling back to the largest JPEG found by scanning for non-TIFF containers.
+// EmbeddedPreviewReader extracts the largest embedded JPEG, scanning non-TIFF containers for one.
 type EmbeddedPreviewReader struct{}
 
 func (EmbeddedPreviewReader) Preview(r io.Reader) ([]byte, error) {
@@ -149,7 +148,6 @@ func largestScannedJPEG(data []byte) []byte {
 	return data[bestOff:end]
 }
 
-// jpegEnd walks marker segments to the end-of-image marker of the JPEG starting at start.
 func jpegEnd(data []byte, start int) (int, bool) {
 	pos := start + 2
 	for pos+4 <= len(data) && data[pos] == 0xFF {

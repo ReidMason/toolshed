@@ -56,8 +56,8 @@ func (t Tool) putUnique(ctx context.Context, src string, mtime time.Time, dir st
 }
 
 func (t Tool) pick(ctx context.Context, photoPath string) (Photo, error) {
-	t.pickMu.Lock()
-	defer t.pickMu.Unlock()
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	p, err := t.findPhoto(ctx, photoPath)
 	if err != nil || p.Picked {
 		return p, err
@@ -92,8 +92,8 @@ func (t Tool) removeCopies(ctx context.Context, copies []string) {
 }
 
 func (t Tool) unpick(ctx context.Context, photoPath string) (Photo, error) {
-	t.pickMu.Lock()
-	defer t.pickMu.Unlock()
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	p, err := t.findPhoto(ctx, photoPath)
 	if err != nil {
 		return p, err

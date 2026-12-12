@@ -14,6 +14,7 @@ type Photo struct {
 	ModTime   time.Time
 	// CompanionModTime is the Companion's mtime, kept so a Pick can preserve it.
 	CompanionModTime time.Time
+	CompanionSize    int64
 	// Picks are the paths of this Photo's copies in Selected; empty when not picked.
 	Picks      []string
 	CapturedAt time.Time
@@ -23,7 +24,6 @@ type Photo struct {
 	Reviewed  bool // the user marked its Cluster Done
 }
 
-// groupBursts splits photos into runs where consecutive capture times are at most gap apart.
 func groupBursts(photos []Photo, gap time.Duration) [][]Photo {
 	sorted := slices.Clone(photos)
 	slices.SortFunc(sorted, func(a, b Photo) int {

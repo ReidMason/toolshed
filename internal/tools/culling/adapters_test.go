@@ -19,20 +19,20 @@ func tiffWithCaptureTime(order binary.ByteOrder, stamp string) []byte {
 	} else {
 		b.WriteString("MM")
 	}
-	binary.Write(&b, order, uint16(42))
-	binary.Write(&b, order, uint32(8))
+	mustWrite(&b, order, uint16(42))
+	mustWrite(&b, order, uint32(8))
 	// IFD0 at 8: one entry (ExifIFD pointer) -> ExifIFD at 26
-	binary.Write(&b, order, uint16(1))
+	mustWrite(&b, order, uint16(1))
 	for _, v := range []any{uint16(tagExifIFD), uint16(4), uint32(1), uint32(26)} {
-		binary.Write(&b, order, v)
+		mustWrite(&b, order, v)
 	}
-	binary.Write(&b, order, uint32(0))
+	mustWrite(&b, order, uint32(0))
 	// ExifIFD at 26: one entry (DateTimeOriginal) with value at 44
-	binary.Write(&b, order, uint16(1))
+	mustWrite(&b, order, uint16(1))
 	for _, v := range []any{uint16(tagDateTimeOriginal), uint16(typeASCII), uint32(len(stamp) + 1), uint32(44)} {
-		binary.Write(&b, order, v)
+		mustWrite(&b, order, v)
 	}
-	binary.Write(&b, order, uint32(0))
+	mustWrite(&b, order, uint32(0))
 	b.WriteString(stamp)
 	b.WriteByte(0)
 	return b.Bytes()
@@ -106,5 +106,13 @@ func TestDirectoryVolumeListsNestedFilesWithRelativeSlashPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.Close()
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustWrite(b *bytes.Buffer, order binary.ByteOrder, v any) {
+	if err := binary.Write(b, order, v); err != nil {
+		panic(err)
+	}
 }

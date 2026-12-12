@@ -44,11 +44,10 @@ func (t Tool) readAll(ctx context.Context, path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	return io.ReadAll(f)
 }
 
-// previewSource returns the full-size JPEG for a Photo: a JPEG as is, a RAW's embedded preview, else its companion JPEG.
 func (t Tool) previewSource(ctx context.Context, p Photo) ([]byte, error) {
 	if isJPEG(p.Path) {
 		return t.readAll(ctx, p.Path)
@@ -58,7 +57,7 @@ func (t Tool) previewSource(ctx context.Context, p Photo) ([]byte, error) {
 		return nil, err
 	}
 	data, err := t.previews.Preview(f)
-	f.Close()
+	_ = f.Close()
 	if err == nil {
 		return data, nil
 	}
@@ -68,14 +67,12 @@ func (t Tool) previewSource(ctx context.Context, p Photo) ([]byte, error) {
 	return t.readAll(ctx, p.Companion)
 }
 
-// cachedPreviews returns the cache directory for p when it already holds a current preview.
 func (t Tool) cachedPreviews(p Photo) (string, bool) {
 	dir := t.previewDir(p.Path)
 	current, err := os.ReadFile(filepath.Join(dir, stampFile))
 	return dir, err == nil && string(current) == previewStamp(p)
 }
 
-// ensurePreviews returns the cache directory holding a current preview and thumbnail for p, generating them when absent or stale.
 func (t Tool) ensurePreviews(ctx context.Context, p Photo) (string, error) {
 	if dir, ok := t.cachedPreviews(p); ok {
 		return dir, nil
@@ -107,15 +104,14 @@ func writeAtomic(path string, data []byte) error {
 	}
 	_, werr := tmp.Write(data)
 	cerr := tmp.Close()
-	if err := errors.Join(werr, cerr); err != nil {
-		os.Remove(tmp.Name())
-		return err
+	err = errors.Join(werr, cerr)
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
-		os.Remove(tmp.Name())
-		return err
+	if err != nil {
+		_ = os.Remove(tmp.Name())
 	}
-	return nil
+	return err
 }
 
 func (t Tool) dropPreviews(paths []string) {
@@ -145,7 +141,7 @@ func (t Tool) servePhotoImage(file string) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		w.Header().Set("Content-Type", "image/jpeg")
 		w.Header().Set("Cache-Control", "no-cache")
 		http.ServeContent(w, r, file, p.ModTime, f)

@@ -1,7 +1,12 @@
 package server_test
 
 import (
+	"encoding/json"
+	"errors"
 	"net/http"
+	"net/http/httptest"
+	"slices"
+	"sync"
 	"testing"
 )
 
@@ -80,5 +85,130 @@ func TestRescanUnpicksPhotosWhoseCopyWasRemovedFromSelected(t *testing.T) {
 	}
 	if !doneClusters(t, srv)[0].Done {
 		t.Fatal("un-pick must leave the cluster done")
+	}
+}
+
+func pickedDoneSetup(t *testing.T, vol *fakeVolume) (*httptest.Server, *fakeSelected) {
+	t.Helper()
+	sel := newFakeSelected()
+	srv := pickServer(t, vol, sel)
+	scan(t, srv)
+	pickReq(t, srv, http.MethodPost, "a.ARW")
+	markDone(t, srv, clusters(t, srv)[0].ID)
+	return srv, sel
+}
+
+func TestAddingACompanionBesideAnUnchangedRawKeepsItsPickAndDoneState(t *testing.T) {
+	vol := newFakeVolume()
+	vol.add("a.ARW", "2024-05-01T10:00:00Z")
+	srv, sel := pickedDoneSetup(t, vol)
+
+	vol.add("a.JPG", "2024-05-01T10:00:00Z")
+	if res := scan(t, srv); res.Changed != 1 || res.Added != 0 {
+		t.Fatalf("scan = %+v", res)
+	}
+	if got := clusterPhotos(t, srv, clusters(t, srv)[0].ID); !slices.Equal(got, []string{"a.ARW+a.JPG"}) {
+		t.Fatalf("photos = %v", got)
+	}
+	if c := doneClusters(t, srv)[0]; !c.Done || c.PickCount != 1 {
+		t.Fatalf("cluster = %+v", c)
+	}
+	if len(sel.files) != 1 {
+		t.Fatalf("selected = %v", sel.paths())
+	}
+}
+
+func TestChangingOrRemovingACompanionKeepsPickAndDoneStateAndRefreshesCompanionData(t *testing.T) {
+	vol := newFakeVolume()
+	vol.add("a.ARW", "2024-05-01T10:00:00Z")
+	vol.add("a.JPG", "2024-05-01T10:00:00Z")
+	srv, _ := pickedDoneSetup(t, vol)
+
+	vol.add("a.JPG", "2024-05-01T10:00:00Z-edited")
+	if res := scan(t, srv); res.Changed != 1 || res.Unchanged != 0 {
+		t.Fatalf("scan after edit = %+v", res)
+	}
+	if res := scan(t, srv); res.Unchanged != 1 {
+		t.Fatalf("second scan = %+v", res)
+	}
+
+	delete(vol.files, "a.JPG")
+	scan(t, srv)
+	if got := clusterPhotos(t, srv, clusters(t, srv)[0].ID); !slices.Equal(got, []string{"a.ARW"}) {
+		t.Fatalf("photos = %v", got)
+	}
+	if c := doneClusters(t, srv)[0]; !c.Done || c.PickCount != 1 {
+		t.Fatalf("cluster = %+v", c)
+	}
+}
+
+func TestAChangedFileThatIsNowUnreadableIsReportedAndKeptAsIs(t *testing.T) {
+	vol := newFakeVolume()
+	vol.add("a.ARW", "2024-05-01T10:00:00Z")
+	srv, sel := pickedDoneSetup(t, vol)
+
+	vol.add("a.ARW", "garbage")
+	res := scan(t, srv)
+	if res.Removed != 0 || len(res.Unreadable) != 1 || res.Unreadable[0].Path != "a.ARW" {
+		t.Fatalf("scan = %+v", res)
+	}
+	if c := doneClusters(t, srv)[0]; !c.Done || c.PickCount != 1 {
+		t.Fatalf("cluster = %+v", c)
+	}
+	if len(sel.files) != 1 {
+		t.Fatalf("selected = %v", sel.paths())
+	}
+}
+
+func TestAMissingCopyOfAPairUnpicksItAndRemovesTheOtherCopySoRepickingMakesNoDuplicates(t *testing.T) {
+	vol := newFakeVolume()
+	vol.add("a.ARW", "2024-05-01T10:00:00Z")
+	vol.add("a.JPG", "2024-05-01T10:00:00Z")
+	srv, sel := pickedDoneSetup(t, vol)
+
+	delete(sel.files, "2024-05-01/a.JPG")
+	scan(t, srv)
+	if len(sel.files) != 0 {
+		t.Fatalf("selected = %v", sel.paths())
+	}
+	pickReq(t, srv, http.MethodPost, "a.ARW")
+	if want := []string{"2024-05-01/a.ARW", "2024-05-01/a.JPG"}; !slices.Equal(sel.paths(), want) {
+		t.Fatalf("selected = %v", sel.paths())
+	}
+}
+
+func TestScanFailureIsAJSONError(t *testing.T) {
+	vol := newFakeVolume()
+	vol.listErr = errors.New("disk gone")
+	srv := cullingServer(t, vol)
+
+	resp, err := srv.Client().Post(srv.URL+"/api/culling/scan", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var body struct {
+		Error string `json:"error"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil || resp.StatusCode != http.StatusInternalServerError || body.Error == "" {
+		t.Fatalf("status = %d body = %+v err = %v", resp.StatusCode, body, err)
+	}
+}
+
+func TestConcurrentScansDonesAndPicksNeverLoseAPick(t *testing.T) {
+	vol := newFakeVolume()
+	vol.add("a.ARW", "2024-05-01T10:00:00Z")
+	srv, sel := pickedDoneSetup(t, vol)
+	id := clusters(t, srv)[0].ID
+
+	var wg sync.WaitGroup
+	for range 20 {
+		wg.Add(2)
+		go func() { defer wg.Done(); markDone(t, srv, id) }()
+		go func() { defer wg.Done(); scan(t, srv) }()
+	}
+	wg.Wait()
+	if c := doneClusters(t, srv)[0]; c.PickCount != 1 || len(sel.files) != 1 {
+		t.Fatalf("cluster = %+v selected = %v", c, sel.paths())
 	}
 }

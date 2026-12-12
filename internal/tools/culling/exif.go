@@ -16,8 +16,7 @@ const (
 	exifTimeLayout      = "2006:01:02 15:04:05"
 )
 
-// ExifReader reads DateTimeOriginal from the EXIF block of a TIFF-based RAW or a JPEG.
-// EXIF carries no zone, so times are read as UTC; only differences between Photos matter.
+// ExifReader reads DateTimeOriginal. EXIF carries no zone, so times are read as UTC; only differences matter.
 type ExifReader struct{}
 
 func (ExifReader) CaptureTime(r io.Reader) (time.Time, error) {
@@ -76,7 +75,6 @@ func tiffBlock(head []byte) ([]byte, bool) {
 	return nil, false
 }
 
-// entry returns the 12-byte IFD entry for tag, or false.
 func entry(tiff []byte, order binary.ByteOrder, ifd uint32, tag uint16) ([]byte, bool) {
 	if int64(ifd)+2 > int64(len(tiff)) {
 		return nil, false

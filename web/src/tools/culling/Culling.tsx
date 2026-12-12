@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ScanSearch } from "lucide-react";
 
 import { listClusters, scanIncoming } from "@/api/sdk.gen";
-import { clusterStatus } from "@/tools/culling/lib/clusterStatus";
+import { clusterStatus, clusterStatusClass } from "@/tools/culling/lib/clusterStatus";
 import { PhotoImage } from "@/tools/culling/PhotoImage";
 import { clustersKey } from "@/tools/culling/lib/queryKeys";
 import { scanSummary } from "@/tools/culling/lib/scanSummary";
@@ -84,7 +84,7 @@ function ClusterList() {
             <span title={cluster.firstPhoto} className="min-w-0 truncate font-medium md:flex-1">
               {cluster.firstPhoto}
             </span>
-            <span className={`shrink-0 text-sm ${cluster.done ? "text-emerald-400" : "text-slate-400"}`}>
+            <span className={`shrink-0 text-sm ${clusterStatusClass(cluster)}`}>
               {clusterStatus(cluster)}
             </span>
             <span className="shrink-0 text-sm tabular-nums text-slate-400">

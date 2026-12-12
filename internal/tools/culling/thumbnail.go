@@ -10,7 +10,6 @@ import (
 
 const maxSamplesPerAxis = 4
 
-// makeThumbnail decodes a JPEG and re-encodes it with its longest edge at most maxEdge, never enlarging it.
 func makeThumbnail(src []byte, maxEdge, quality int) ([]byte, error) {
 	img, err := jpeg.Decode(bytes.NewReader(src))
 	if err != nil {
@@ -39,7 +38,6 @@ func makeThumbnail(src []byte, maxEdge, quality int) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// boxAverage averages a sparse sample of the source box [x0,x1) x [y0,y1) relative to origin.
 func boxAverage(img image.Image, origin image.Point, x0, x1, y0, y1 int) color.RGBA {
 	stepX, stepY := max(1, (x1-x0)/maxSamplesPerAxis), max(1, (y1-y0)/maxSamplesPerAxis)
 	var r, g, bl, n uint32

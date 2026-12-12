@@ -2,6 +2,7 @@ package culling
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -33,7 +34,6 @@ func isJPEG(file string) bool {
 	return ext == ".jpg" || ext == ".jpeg"
 }
 
-// pairPhotos turns files into Photos: a RAW takes a same-named JPEG as its companion, a lone JPEG stands alone.
 func pairPhotos(files []VolumeFile) []Photo {
 	type group struct{ raws, jpegs []VolumeFile }
 	groups := map[string]*group{}
@@ -70,6 +70,7 @@ func pairPhotos(files []VolumeFile) []Photo {
 			p := Photo{Path: r.Path, Size: r.Size, ModTime: r.ModTime}
 			if i == 0 && len(g.jpegs) > 0 {
 				p.Companion = g.jpegs[0].Path
+				p.CompanionSize = g.jpegs[0].Size
 				p.CompanionModTime = g.jpegs[0].ModTime
 			}
 			photos = append(photos, p)
@@ -79,8 +80,8 @@ func pairPhotos(files []VolumeFile) []Photo {
 }
 
 func (t Tool) scan(ctx context.Context) (ScanResult, error) {
-	t.scanMu.Lock()
-	defer t.scanMu.Unlock()
+	t.mu.Lock()
+	defer t.mu.Unlock()
 
 	files, err := t.volume.List(ctx)
 	if err != nil {
@@ -98,21 +99,18 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 	res := ScanResult{Unreadable: []Unreadable{}}
 	present := map[string]bool{}
 	for _, p := range pairPhotos(files) {
+		present[p.Path] = true
 		old, exists := byPath[p.Path]
-		if exists && old.Size == p.Size && old.ModTime.Equal(p.ModTime) && old.Companion == p.Companion {
-			present[p.Path] = true
-			if err := t.unpickIfCopyMissing(ctx, old); err != nil {
+		if exists && old.Size == p.Size && old.ModTime.Equal(p.ModTime) {
+			_, changed, err := t.reconcileUnchanged(ctx, old, p)
+			if err != nil {
 				return ScanResult{}, err
 			}
-			if len(old.Signature) == 0 {
-				if sig := t.signCached(old); len(sig) > 0 {
-					old.Signature = sig
-					if err := t.repo.Save(ctx, old); err != nil {
-						return ScanResult{}, err
-					}
-				}
+			if changed {
+				res.Changed++
+			} else {
+				res.Unchanged++
 			}
-			res.Unchanged++
 			continue
 		}
 		captured, err := t.captureTime(ctx, p.Path)
@@ -125,7 +123,6 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 		if err := t.repo.Save(ctx, p); err != nil {
 			return ScanResult{}, err
 		}
-		present[p.Path] = true
 		if exists {
 			res.Changed++
 		} else {
@@ -147,7 +144,6 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 	return res, nil
 }
 
-// sign returns p's similarity signature from its cached preview, or nil when it cannot be computed.
 func (t Tool) sign(ctx context.Context, p Photo) []byte {
 	dir, err := t.ensurePreviews(ctx, p)
 	if err != nil {
@@ -156,7 +152,6 @@ func (t Tool) sign(ctx context.Context, p Photo) []byte {
 	return t.signFrom(dir)
 }
 
-// signCached signs p only from an already cached preview, so rescans never reopen unchanged files.
 func (t Tool) signCached(p Photo) []byte {
 	dir, ok := t.cachedPreviews(p)
 	if !ok {
@@ -177,22 +172,51 @@ func (t Tool) signFrom(dir string) []byte {
 	return sig
 }
 
-// unpickIfCopyMissing clears a Pick whose copy left Selected, keeping Reviewed.
-func (t Tool) unpickIfCopyMissing(ctx context.Context, p Photo) error {
-	if !p.Picked {
-		return nil
+// reconcileUnchanged brings a Photo whose RAW is unchanged up to date, keeping Picked and Reviewed. It reports whether
+// a companion change forced a refresh.
+func (t Tool) reconcileUnchanged(ctx context.Context, old, scanned Photo) (Photo, bool, error) {
+	p, err := t.unpickIfCopyMissing(ctx, old)
+	if err != nil {
+		return Photo{}, false, err
 	}
+	if p.Companion != scanned.Companion || p.CompanionSize != scanned.CompanionSize ||
+		!p.CompanionModTime.Equal(scanned.CompanionModTime) {
+		p.Companion, p.CompanionSize, p.CompanionModTime = scanned.Companion, scanned.CompanionSize, scanned.CompanionModTime
+		t.dropPreviews([]string{p.Path})
+		p.Signature = t.sign(ctx, p)
+		return p, true, t.repo.Save(ctx, p)
+	}
+	if len(p.Signature) == 0 {
+		if sig := t.signCached(p); len(sig) > 0 {
+			p.Signature = sig
+			return p, false, t.repo.Save(ctx, p)
+		}
+	}
+	return p, false, nil
+}
+
+// unpickIfCopyMissing un-picks a Photo when any copy left Selected, removing the rest so a re-Pick cannot duplicate them.
+func (t Tool) unpickIfCopyMissing(ctx context.Context, p Photo) (Photo, error) {
+	if !p.Picked {
+		return p, nil
+	}
+	missing := false
 	for _, c := range p.Picks {
 		ok, err := t.selected.Exists(ctx, c)
 		if err != nil {
-			return fmt.Errorf("check selected copy: %w", err)
+			return Photo{}, fmt.Errorf("check selected copy: %w", err)
 		}
-		if ok {
-			continue
-		}
-		p.Picked = false
-		p.Picks = nil
-		return t.repo.Save(ctx, p)
+		missing = missing || !ok
 	}
-	return nil
+	if !missing {
+		return p, nil
+	}
+	for _, c := range p.Picks {
+		if err := t.selected.Remove(ctx, c); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return Photo{}, fmt.Errorf("remove selected copy: %w", err)
+		}
+	}
+	p.Picked = false
+	p.Picks = nil
+	return p, t.repo.Save(ctx, p)
 }

@@ -38,7 +38,7 @@ func openRepo(t *testing.T) *postgres.Repository {
 
 func samePhoto(a, b culling.Photo) bool {
 	return a.Path == b.Path && a.Companion == b.Companion && a.Size == b.Size &&
-		a.ModTime.Equal(b.ModTime) && a.CompanionModTime.Equal(b.CompanionModTime) &&
+		a.ModTime.Equal(b.ModTime) && a.CompanionModTime.Equal(b.CompanionModTime) && a.CompanionSize == b.CompanionSize &&
 		a.CapturedAt.Equal(b.CapturedAt) && slices.Equal(a.Signature, b.Signature) && a.Picked == b.Picked && a.Reviewed == b.Reviewed &&
 		slices.Equal(a.Picks, b.Picks)
 }
@@ -52,6 +52,7 @@ func TestSavedPhotoIsListedWithEveryField(t *testing.T) {
 		Size:             123456789012,
 		ModTime:          time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
 		CompanionModTime: time.Date(2026, 1, 2, 3, 4, 6, 0, time.UTC),
+		CompanionSize:    4321,
 		CapturedAt:       time.Date(2026, 1, 2, 3, 4, 4, 0, time.UTC),
 		Signature:        []byte{1, 2, 3, 4, 5, 6, 7, 8},
 		Picks:            []string{"2026-01/a.ARW", "2026-01/a.JPG"},

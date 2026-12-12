@@ -89,10 +89,12 @@ func TestADoneClusterWithPicksIsNotRejected(t *testing.T) {
 	vol := newFakeVolume()
 	vol.add("a.ARW", "2024-05-01T10:00:00Z")
 	repo := culling.NewMemoryRepository()
-	repo.Save(context.Background(), culling.Photo{
+	if err := repo.Save(context.Background(), culling.Photo{
 		Path: "a.ARW", Size: int64(len("2024-05-01T10:00:00Z")), ModTime: vol.files["a.ARW"].mtime,
 		CapturedAt: time.Date(2024, 5, 1, 10, 0, 0, 0, time.UTC), Picked: true,
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	srv := cullingServerWithRepo(t, vol, repo)
 	scan(t, srv)
 
@@ -107,10 +109,12 @@ func TestANewPhotoReopensADoneClusterAndKeepsItsPicks(t *testing.T) {
 	vol.add("a.ARW", "2024-05-01T10:00:00Z")
 	vol.add("b.ARW", "2024-05-01T10:00:01Z")
 	repo := culling.NewMemoryRepository()
-	repo.Save(context.Background(), culling.Photo{
+	if err := repo.Save(context.Background(), culling.Photo{
 		Path: "a.ARW", Size: int64(len("2024-05-01T10:00:00Z")), ModTime: vol.files["a.ARW"].mtime,
 		CapturedAt: time.Date(2024, 5, 1, 10, 0, 0, 0, time.UTC), Picked: true,
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	srv := cullingServerWithRepo(t, vol, repo)
 	scan(t, srv)
 	id := doneClusters(t, srv)[0].ID

@@ -30,8 +30,8 @@ func (c cluster) pickCount() int {
 func (c cluster) rejected() bool { return c.done() && c.pickCount() == 0 }
 
 func (t Tool) handleMarkDone(w http.ResponseWriter, r *http.Request) {
-	t.scanMu.Lock()
-	defer t.scanMu.Unlock()
+	t.mu.Lock()
+	defer t.mu.Unlock()
 
 	cs, err := t.clusters(r.Context())
 	if err != nil {

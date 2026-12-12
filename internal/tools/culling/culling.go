@@ -5,8 +5,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -44,9 +46,9 @@ type Tool struct {
 	// similarityCutoff is the most signature bits two Bursts may differ by and still merge.
 	similarityCutoff int
 	signer           Signer
-	scanMu           *sync.Mutex
-	selected         Selected
-	pickMu           *sync.Mutex
+	// mu serialises every list-modify-save of a Photo: scan, pick, unpick and done.
+	mu       *sync.Mutex
+	selected Selected
 }
 
 // Option overrides a default adapter or threshold.
@@ -88,9 +90,8 @@ func New(dataDir string, opts ...Option) (Tool, error) {
 		mergeWindow:      DefaultMergeWindow,
 		similarityCutoff: DefaultSimilarityCutoff,
 		signer:           PerceptualSigner{},
-		scanMu:           &sync.Mutex{},
+		mu:               &sync.Mutex{},
 		selected:         NewDirectorySelected(filepath.Join(root, "selected")),
-		pickMu:           &sync.Mutex{},
 	}
 	for _, o := range opts {
 		o(&t)
@@ -118,7 +119,7 @@ func (t Tool) captureTime(ctx context.Context, path string) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	return t.reader.CaptureTime(f)
 }
 
@@ -197,7 +198,10 @@ func summaryOf(c cluster) clusterSummary {
 func (t Tool) handleScan(w http.ResponseWriter, r *http.Request) {
 	res, err := t.scan(r.Context())
 	if err != nil {
-		http.Error(w, "scan failed", http.StatusInternalServerError)
+		slog.ErrorContext(r.Context(), "culling scan", "error", err)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "scan failed"})
 		return
 	}
 	httpx.WriteJSON(w, res)

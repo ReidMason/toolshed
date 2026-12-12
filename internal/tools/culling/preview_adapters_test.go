@@ -31,7 +31,7 @@ func tiffRaw(order binary.ByteOrder, thumb, preview []byte) []byte {
 	}
 	put := func(v ...any) {
 		for _, x := range v {
-			binary.Write(&b, order, x)
+			mustWrite(&b, order, x)
 		}
 	}
 	entry := func(tag, typ uint16, count, value uint32) { put(tag, typ, count, value) }

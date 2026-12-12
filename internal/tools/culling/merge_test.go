@@ -6,7 +6,6 @@ import (
 	"time"
 )
 
-// sig builds a signature with n low bits set, so the distance between sig(a) and sig(b) is |a-b|.
 func sig(n int) []byte {
 	var v uint64
 	for i := range n {

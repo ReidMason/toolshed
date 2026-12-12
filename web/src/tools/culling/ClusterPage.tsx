@@ -8,7 +8,7 @@ import { NotFound } from "@/pages/NotFound";
 import { PhotoImage } from "@/tools/culling/PhotoImage";
 import { PickButton } from "@/tools/culling/PickButton";
 import { burstSegments } from "@/tools/culling/lib/burstSegments";
-import { clusterStatus } from "@/tools/culling/lib/clusterStatus";
+import { clusterStatus, clusterStatusClass } from "@/tools/culling/lib/clusterStatus";
 import { photoImageUrl } from "@/tools/culling/lib/photoImageUrl";
 import { clustersKey } from "@/tools/culling/lib/queryKeys";
 
@@ -80,7 +80,7 @@ export function ClusterPage() {
         {data.photoCount} {data.photoCount === 1 ? "Photo" : "Photos"}
       </h1>
       <div className="flex min-w-0 flex-wrap items-center gap-3">
-        <span className={data.done ? "text-emerald-400" : "text-slate-400"}>{clusterStatus(data)}</span>
+        <span className={clusterStatusClass(data)}>{clusterStatus(data)}</span>
         {!data.done && (
           <button
             type="button"
