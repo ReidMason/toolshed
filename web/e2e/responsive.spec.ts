@@ -312,7 +312,7 @@ for (const width of widths) {
       ).toBeVisible();
     });
 
-    test("Review mode moves between Bursts by button, key and swipe and keeps Picks", async ({ page }) => {
+    test("Review mode moves between Bursts by button, key and swipe and keeps Picks", async ({ page, request }) => {
       const swipe = async (from: number, to: number) => {
         const box = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
         const y = box.y + 5;
@@ -324,6 +324,7 @@ for (const width of widths) {
       await page.goto("/culling");
       await page.getByRole("button", { name: "Scan" }).click();
       await expect(page.getByRole("status")).toContainText("Scan complete");
+      for (const n of [2, 3]) await request.post(`/api/culling/bursts/${n}/reviewed`);
       await page.goto("/culling/review/1");
       await expect(page.getByText(/^Burst 1 of \d+$/)).toBeVisible();
       await expect(page.getByRole("button", { name: "Previous" })).toBeDisabled();
@@ -360,6 +361,65 @@ for (const width of widths) {
       await page.goto("/culling/review/1");
       await page.getByRole("button", { name: /^Un-pick / }).click();
       await expect(page.getByRole("button", { name: /^Un-pick / })).toHaveCount(0);
+    });
+
+    test("Next from an unreviewed Burst with no Picks asks to mark it reviewed", async ({ page, request }) => {
+      const listed = async () =>
+        ((await (await request.get("/api/culling/bursts")).json()) as { bursts: { number: number; reviewed: boolean }[] }).bursts;
+      await page.goto("/culling");
+      await page.getByRole("button", { name: "Scan" }).click();
+      await expect(page.getByRole("status")).toContainText("Scan complete");
+      const bursts = await listed();
+      const target = bursts.filter((b) => !b.reviewed && b.number > 1 && b.number < bursts.length).pop();
+      test.skip(!target, "no unreviewed Burst left by earlier runs");
+      const n = target!.number;
+      const at = (k: number) => new RegExp(`/culling/review/${k}$`);
+      const prompt = page.getByRole("dialog", { name: "No pictures selected. Mark as reviewed?" });
+      const reviewedNow = async () => (await listed()).find((b) => b.number === n)!.reviewed;
+      const swipeLeft = async () => {
+        const box = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
+        await page.mouse.move(300, box.y + 5);
+        await page.mouse.down();
+        await page.mouse.move(60, box.y + 5, { steps: 5 });
+        await page.mouse.up();
+      };
+
+      await page.goto(`/culling/review/${n}`);
+      await page.getByRole("button", { name: "Previous" }).click();
+      await expect(page).toHaveURL(at(n - 1));
+      await expect(prompt).toBeHidden();
+
+      await page.goto(`/culling/review/${n}`);
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(prompt).toBeVisible();
+      await expect(page).toHaveURL(at(n));
+      await expectFits(page, prompt);
+      for (const name of ["Mark reviewed", "Skip"]) {
+        expect((await prompt.getByRole("button", { name }).boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      }
+      await prompt.getByRole("button", { name: "Skip" }).click();
+      await expect(page).toHaveURL(at(n + 1));
+      expect(await reviewedNow()).toBe(false);
+
+      await page.goto(`/culling/review/${n}`);
+      await expect(page.getByText(new RegExp(`^Burst ${n} of \\d+$`))).toBeVisible();
+      await page.keyboard.press("ArrowRight");
+      await expect(prompt).toBeVisible();
+      await prompt.getByRole("button", { name: "Skip" }).click();
+      await expect(page).toHaveURL(at(n + 1));
+
+      await page.goto(`/culling/review/${n}`);
+      await expect(page.getByText(new RegExp(`^Burst ${n} of \\d+$`))).toBeVisible();
+      await swipeLeft();
+      await expect(prompt).toBeVisible();
+      await prompt.getByRole("button", { name: "Mark reviewed" }).click();
+      await expect(page).toHaveURL(at(n + 1));
+      expect(await reviewedNow()).toBe(true);
+
+      await page.goto(`/culling/review/${n}`);
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(page).toHaveURL(at(n + 1));
+      await expect(prompt).toBeHidden();
     });
 
     test("an out-of-range Burst number returns to the overview", async ({ page }) => {

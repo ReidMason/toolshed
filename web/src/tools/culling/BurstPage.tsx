@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
 
 import { getBurst, markBurstReviewed } from "@/api/sdk.gen";
 import { textLinkClass } from "@/lib/classes";
@@ -10,12 +11,55 @@ import { photoImageUrl } from "@/tools/culling/lib/photoImageUrl";
 import { burstsKey } from "@/tools/culling/lib/queryKeys";
 import { useSwipeNav } from "@/tools/culling/lib/useSwipeNav";
 
-function MarkReviewedButton({ number }: { number: number }) {
+function useMarkReviewed(number: number, onSuccess?: () => void) {
   const queryClient = useQueryClient();
-  const mark = useMutation({
+  return useMutation({
     mutationFn: () => markBurstReviewed({ path: { number }, throwOnError: true }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: burstsKey }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: burstsKey });
+      onSuccess?.();
+    },
   });
+}
+
+const dialogButtonClass =
+  "inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-slate-600 px-4 font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-60";
+
+function MarkReviewedPrompt({ number, onDone, onCancel }: { number: number; onDone: () => void; onCancel: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const mark = useMarkReviewed(number, onDone);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby="mark-reviewed-prompt"
+      onClose={onCancel}
+      className="m-auto w-[calc(100%-1rem)] max-w-sm rounded-xl border border-slate-700 bg-slate-900 p-5 text-slate-100 backdrop:bg-slate-950/70"
+    >
+      <h2 id="mark-reviewed-prompt" className="text-lg font-semibold">
+        No pictures selected. Mark as reviewed?
+      </h2>
+      {mark.error && (
+        <p role="alert" className="mt-2 text-sm text-red-400">
+          Failed
+        </p>
+      )}
+      <div className="mt-4 flex gap-2">
+        <button type="button" disabled={mark.isPending} onClick={() => mark.mutate()} className={dialogButtonClass}>
+          Mark reviewed
+        </button>
+        <button type="button" disabled={mark.isPending} onClick={onDone} className={dialogButtonClass}>
+          Skip
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+function MarkReviewedButton({ number }: { number: number }) {
+  const mark = useMarkReviewed(number);
   return (
     <div className="flex items-center gap-2">
       <button
@@ -57,13 +101,20 @@ export function BurstPage() {
     const photo = data?.photos[index];
     if (photo) void navigate({ to: "/culling/review/$number", params: { number }, search: { photo: photo.path } });
   };
+  const [promptTarget, setPromptTarget] = useState<number | null>(null);
   const goToNeighbourBurst = (target: number) => {
     if (target >= 1 && (total === undefined || target <= total)) void goToBurst(target);
+  };
+  const goToNextBurst = () => {
+    const target = burstNumber + 1;
+    if (total !== undefined && target > total) return;
+    if (data && !data.reviewed) setPromptTarget(target);
+    else goToNeighbourBurst(target);
   };
   const swipe = useSwipeNav(
     openIndex >= 0
       ? { onPrevious: () => goToPhoto(openIndex - 1), onNext: () => goToPhoto(openIndex + 1) }
-      : { onPrevious: () => goToNeighbourBurst(burstNumber - 1), onNext: () => goToNeighbourBurst(burstNumber + 1) },
+      : { onPrevious: () => goToNeighbourBurst(burstNumber - 1), onNext: goToNextBurst },
   );
 
   if (!/^[1-9]\d*$/.test(number) || data === null) return <Navigate to="/culling" replace />;
@@ -112,13 +163,23 @@ export function BurstPage() {
         number={burstNumber}
         total={total}
         onPrevious={() => goToNeighbourBurst(burstNumber - 1)}
-        onNext={() => goToNeighbourBurst(burstNumber + 1)}
+        onNext={goToNextBurst}
       />
       <h1 className="text-2xl font-semibold">Burst {data.number}</h1>
       <p className="text-sm text-slate-400">
         {data.photoCount} {data.photoCount === 1 ? "Photo" : "Photos"} · {data.reviewed ? "Reviewed" : "Unreviewed"}
       </p>
       <MarkReviewedButton number={data.number} />
+      {promptTarget !== null && (
+        <MarkReviewedPrompt
+          number={data.number}
+          onDone={() => {
+            setPromptTarget(null);
+            goToNeighbourBurst(promptTarget);
+          }}
+          onCancel={() => setPromptTarget(null)}
+        />
+      )}
       <ul className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {data.photos.map((photo) => (
           <li key={photo.path} className="relative min-w-0 overflow-hidden rounded-lg border border-slate-800">

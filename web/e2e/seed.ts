@@ -84,6 +84,10 @@ export async function seedCullingPhotos(request: APIRequestContext): Promise<{ b
     ["pair-1.ARW", "2024:05:01 14:00:00"],
     ["pair-2.ARW", "2024:05:01 14:00:01"],
     ["apart.ARW", "2024:05:01 14:00:06"],
+    ["later-1.ARW", "2024:05:01 16:00:00"],
+    ["later-2.ARW", "2024:05:01 18:00:00"],
+    ["later-3.ARW", "2024:05:01 20:00:00"],
+    ["later-4.ARW", "2024:05:01 22:00:00"],
   ];
   for (const [path, stamp] of photos) {
     mkdirSync(dirname(join(incoming, path)), { recursive: true });
