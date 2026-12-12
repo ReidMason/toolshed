@@ -1,0 +1,93 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
+
+import { getBurst } from "@/api/sdk.gen";
+import { textLinkClass } from "@/lib/classes";
+import { NotFound } from "@/pages/NotFound";
+import { PhotoImage } from "@/tools/culling/PhotoImage";
+import { PickButton } from "@/tools/culling/PickButton";
+import { photoImageUrl } from "@/tools/culling/lib/photoImageUrl";
+import { burstsKey } from "@/tools/culling/lib/queryKeys";
+
+export function BurstPage() {
+  const { number } = useParams({ from: "/culling/review/$number" });
+  const { photo: openPath } = useSearch({ from: "/culling/review/$number" });
+  const { data, error, isPending } = useQuery({
+    queryKey: [...burstsKey, number],
+    queryFn: async () => {
+      const { data, response } = await getBurst({ path: { number: Number(number) } });
+      if (response?.status === 404) return null;
+      if (!data) throw new Error("Backend unavailable");
+      return data;
+    },
+  });
+
+  if (!/^[1-9]\d*$/.test(number)) return <NotFound />;
+  if (isPending) return <p className="text-slate-400">Loading</p>;
+  if (error) return <p className="text-red-400">Backend unavailable</p>;
+  if (data === null) return <NotFound />;
+
+  const openIndex = data.photos.findIndex((photo) => photo.path === openPath);
+  if (openIndex >= 0) {
+    const open = data.photos[openIndex];
+    const previous = data.photos[openIndex - 1];
+    const next = data.photos[openIndex + 1];
+    return (
+      <div className="flex min-w-0 max-w-5xl flex-col gap-4">
+        <Link to="/culling/review/$number" params={{ number }} search={{}} className={textLinkClass}>
+          Back to Burst {number}
+        </Link>
+        <h1 title={open.path} className="min-w-0 truncate text-xl font-semibold">
+          {open.path}
+        </h1>
+        <PhotoImage kind="preview" path={open.path} className="h-auto max-h-[80vh] w-full" />
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4">
+          {previous && (
+            <Link to="/culling/review/$number" params={{ number }} search={{ photo: previous.path }} className={textLinkClass}>
+              Previous
+            </Link>
+          )}
+          {next && (
+            <Link to="/culling/review/$number" params={{ number }} search={{ photo: next.path }} className={textLinkClass}>
+              Next
+            </Link>
+          )}
+          <a href={photoImageUrl("preview", open.path)} target="_blank" rel="noreferrer" className={textLinkClass}>
+            Open full size
+          </a>
+          <PickButton path={open.path} picked={open.picked} />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <Link to="/culling" className={textLinkClass}>
+        Back to Bursts
+      </Link>
+      <h1 className="text-2xl font-semibold">Burst {data.number}</h1>
+      <p className="text-sm text-slate-400">
+        {data.photoCount} {data.photoCount === 1 ? "Photo" : "Photos"} · {data.reviewed ? "Reviewed" : "Unreviewed"}
+      </p>
+      <ul className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        {data.photos.map((photo) => (
+          <li key={photo.path} className="relative min-w-0 overflow-hidden rounded-lg border border-slate-800">
+            <Link
+              to="/culling/review/$number"
+              params={{ number }}
+              search={{ photo: photo.path }}
+              aria-label={`Open ${photo.path}`}
+              className="flex min-h-11 min-w-0 flex-col hover:bg-slate-900"
+            >
+              <PhotoImage kind="thumbnail" path={photo.path} className="aspect-[3/2] w-full" />
+            </Link>
+            <div className="absolute right-1 top-1">
+              <PickButton compact path={photo.path} picked={photo.picked} />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

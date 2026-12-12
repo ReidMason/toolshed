@@ -71,17 +71,17 @@ async function expectFits(page: Page, within?: Locator) {
 let bundleId = "";
 let snippetId = "";
 let importId = "";
-let clusterId = "";
+let burstNumber = 0;
 
 test.beforeAll(async ({ request }) => {
   ({ bundleId, snippetId, importId } = await seedWorstCaseData(request));
-  ({ clusterId } = await seedCullingPhotos(request));
+  ({ burstNumber } = await seedCullingPhotos(request));
 });
 
 const checkedPages = [
   ...routes.map((route) => ({ route, url: () => route })),
   { route: "/camera-ingester/:id", url: () => `/camera-ingester/${importId}` },
-  { route: "/culling/:id", url: () => `/culling/${clusterId}` },
+  { route: "/culling/review/:number", url: () => `/culling/review/${burstNumber}` },
   { route: "/snippets/new", url: () => "/snippets/new" },
   { route: "/snippets/:id", url: () => `/snippets/${snippetId}` },
 ];
@@ -218,30 +218,26 @@ for (const width of widths) {
       await expect(page.getByRole("progressbar", { name: "Import progress" })).toBeHidden();
     });
 
-    test("scanning lists Clusters and opening one lists its Photos", async ({ page }) => {
+    test("scanning lists numbered Bursts and opening one shows its Photos", async ({ page }) => {
       await page.goto("/culling");
       await page.getByRole("button", { name: "Scan" }).click();
       await expect(page.getByRole("status")).toContainText("Scan complete");
       await expectFits(page);
-      await page.getByRole("link", { name: /2 Photos/ }).click();
-      await expect(page.getByRole("heading", { level: 1, name: "2 Photos" })).toBeVisible();
-      await expect(page.getByText("+ JPEG")).toBeVisible();
+      await expect(page.getByText("Burst 1", { exact: true })).toBeVisible();
+      await page.getByRole("link", { name: /Burst 1.*2 Photos/ }).click();
+      await expect(page).toHaveURL(/\/culling\/review\/1$/);
+      await expect(page.getByRole("heading", { level: 1, name: "Burst 1" })).toBeVisible();
       const thumbnail = page.getByRole("img").first();
       await expect(thumbnail).toBeVisible();
       await expect.poll(() => thumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
       await expectFits(page);
-      await thumbnail.click();
-      const preview = page.getByRole("img").first();
-      await expect(page.getByRole("link", { name: "Next" })).toBeVisible();
-      await expect.poll(() => preview.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-      await expectFits(page);
     });
 
-    test("Clusters are cards in a grid that adds columns as the viewport widens", async ({ page }) => {
+    test("Bursts are cards in a grid that adds columns as the viewport widens", async ({ page }) => {
       await page.goto("/culling");
       await page.getByRole("button", { name: "Scan" }).click();
       await expect(page.getByRole("status")).toContainText("Scan complete");
-      const cards = page.getByRole("link", { name: /\d Photos?/ });
+      const cards = page.getByRole("link", { name: /Burst \d+/ });
       await expect(cards.first()).toBeVisible();
       const tops = async () => new Set(await cards.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top))));
       expect((await tops()).size).toBe(await cards.count());
@@ -251,19 +247,29 @@ for (const width of widths) {
       await expectNoPageOverflow(page);
     });
 
-    test("a merged Cluster shows Burst dividers only when toggled on", async ({ page }) => {
+    test("picking from the Burst grid and the large view toggles the Pick", async ({ page }) => {
       await page.goto("/culling");
       await page.getByRole("button", { name: "Scan" }).click();
       await expect(page.getByRole("status")).toContainText("Scan complete");
-      await page.getByRole("link", { name: /3 Photos/ }).click();
-      const toggle = page.getByRole("button", { name: "Burst dividers" });
-      await expect(toggle).toHaveAttribute("aria-pressed", "false");
-      await expect(page.getByText("Burst 2")).toBeHidden();
+      await page.getByRole("link", { name: /Burst 1.*2 Photos/ }).click();
+
+      const toggle = page.getByRole("button", { name: /^Pick / }).first();
+      const box = await toggle.boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+      expect(box?.height).toBeGreaterThanOrEqual(44);
       await toggle.click();
-      await expect(toggle).toHaveAttribute("aria-pressed", "true");
-      await expect(page.getByText("Burst 1", { exact: true })).toBeVisible();
-      await expect(page.getByText("Burst 2", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Un-pick / })).toHaveCount(1);
+      await expect(page.getByText(/· Reviewed/)).toBeVisible();
       await expectFits(page);
+
+      await page.getByRole("link", { name: /^Open / }).first().click();
+      await expect(page.getByRole("button", { name: "Picked" })).toBeVisible();
+      await expectFits(page);
+      await page.getByRole("button", { name: "Picked" }).click();
+      await expect(page.getByRole("button", { name: "Pick", exact: true })).toBeVisible();
+
+      await page.getByRole("link", { name: "Back to Burst 1" }).click();
+      await expect(page.getByRole("button", { name: /^Un-pick / })).toHaveCount(0);
     });
 
     test("new bundle dialog fits", async ({ page }) => {

@@ -36,55 +36,47 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ScanResult"
-  /api/culling/clusters:
+  /api/culling/bursts:
     get:
-      operationId: listClusters
-      summary: List Clusters to review in capture-time order (Culling Tool, present only when DATA_DIR is set)
+      operationId: listBursts
+      summary: List Bursts in chronological order, numbered from 1 (Culling Tool, present only when DATA_DIR is set)
       responses:
         "200":
-          description: All Clusters
+          description: All Bursts
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ClusterList"
-  /api/culling/clusters/{id}:
+                $ref: "#/components/schemas/BurstList"
+  /api/culling/bursts/{number}:
     get:
-      operationId: getCluster
-      summary: Get a Cluster with its Photos in capture-time order
+      operationId: getBurst
+      summary: Get a Burst with its Photos in capture-time order
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/BurstNumber"
       responses:
         "200":
-          description: The Cluster
+          description: The Burst
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ClusterDetail"
+                $ref: "#/components/schemas/BurstDetail"
         "404":
-          description: No such Cluster
-  /api/culling/clusters/{id}/done:
+          description: No such Burst
+  /api/culling/bursts/{number}/reviewed:
     post:
-      operationId: markClusterDone
-      summary: Mark every Photo in a Cluster reviewed
+      operationId: markBurstReviewed
+      summary: Mark every Photo in a Burst reviewed
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: "#/components/parameters/BurstNumber"
       responses:
         "200":
-          description: The Cluster, now Done
+          description: The Burst, now Reviewed
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ClusterDetail"
+                $ref: "#/components/schemas/BurstDetail"
         "404":
-          description: No such Cluster
+          description: No such Burst
   /api/culling/picks:
     post:
       operationId: pickPhoto
@@ -106,7 +98,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ClusterPhoto"
+                $ref: "#/components/schemas/BurstPhoto"
         "404":
           description: No such Photo
     delete:
@@ -124,7 +116,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ClusterPhoto"
+                $ref: "#/components/schemas/BurstPhoto"
         "404":
           description: No such Photo
   /api/culling/photos/preview:
@@ -766,6 +758,13 @@ paths:
           description: No such Snippet
 components:
   parameters:
+    BurstNumber:
+      name: number
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
     CameraId:
       name: id
       in: path
@@ -999,15 +998,21 @@ components:
           type: array
           items:
             type: string
-    ClusterSummary:
+    BurstSummary:
       type: object
-      required: [id, photoCount, firstPhoto, startedAt, endedAt, done, rejected, pickCount]
+      required: [number, reviewed, photoCount, pickCount, coverPhoto, startedAt, endedAt]
       properties:
-        id:
-          type: string
+        number:
+          type: integer
+          description: One-based chronological position; can change when a Scan finds earlier Photos
+        reviewed:
+          type: boolean
+          description: Any Photo is Picked, or every Photo carries the reviewed mark
         photoCount:
           type: integer
-        firstPhoto:
+        pickCount:
+          type: integer
+        coverPhoto:
           type: string
           description: Path of the earliest Photo, relative to Incoming
         startedAt:
@@ -1016,23 +1021,15 @@ components:
         endedAt:
           type: string
           format: date-time
-        done:
-          type: boolean
-          description: Every Photo in the Cluster is reviewed
-        rejected:
-          type: boolean
-          description: Done with no Picks
-        pickCount:
-          type: integer
-    ClusterList:
+    BurstList:
       type: object
-      required: [clusters]
+      required: [bursts]
       properties:
-        clusters:
+        bursts:
           type: array
           items:
-            $ref: "#/components/schemas/ClusterSummary"
-    ClusterPhoto:
+            $ref: "#/components/schemas/BurstSummary"
+    BurstPhoto:
       type: object
       required: [path, capturedAt, picked]
       properties:
@@ -1047,23 +1044,16 @@ components:
         capturedAt:
           type: string
           format: date-time
-    ClusterDetail:
+    BurstDetail:
       allOf:
-        - $ref: "#/components/schemas/ClusterSummary"
+        - $ref: "#/components/schemas/BurstSummary"
         - type: object
           required: [photos]
           properties:
             photos:
               type: array
               items:
-                allOf:
-                  - $ref: "#/components/schemas/ClusterPhoto"
-                  - type: object
-                    required: [burst]
-                    properties:
-                      burst:
-                        type: integer
-                        description: Zero-based index of the Burst within the Cluster, for drawing dividers
+                $ref: "#/components/schemas/BurstPhoto"
     UnreadableFile:
       type: object
       required: [path, error]

@@ -72,7 +72,7 @@ function tiffCaptured(stamp: string): Buffer {
   return Buffer.concat([buf, previewJpeg]);
 }
 
-export async function seedCullingPhotos(request: APIRequestContext): Promise<{ clusterId: string }> {
+export async function seedCullingPhotos(request: APIRequestContext): Promise<{ burstNumber: number }> {
   const incoming = join(process.env.E2E_DATA_DIR!, "culling", "incoming");
   const longDir = "deeply/nested/directory/".repeat(8);
   const longName = `${longDir}${"very-long-file-name-".repeat(6)}`;
@@ -81,15 +81,15 @@ export async function seedCullingPhotos(request: APIRequestContext): Promise<{ c
     [`${longName}2.ARW`, "2024:05:01 10:00:01"],
     [`${longName}2.JPG`, "2024:05:01 10:00:01"],
     ["lonely.ARW", "2024:05:01 12:00:00"],
-    ["merged-1.ARW", "2024:05:01 14:00:00"],
-    ["merged-2.ARW", "2024:05:01 14:00:01"],
-    ["merged-3.ARW", "2024:05:01 14:00:06"],
+    ["pair-1.ARW", "2024:05:01 14:00:00"],
+    ["pair-2.ARW", "2024:05:01 14:00:01"],
+    ["apart.ARW", "2024:05:01 14:00:06"],
   ];
   for (const [path, stamp] of photos) {
     mkdirSync(dirname(join(incoming, path)), { recursive: true });
     writeFileSync(join(incoming, path), tiffCaptured(stamp));
   }
   await request.post("/api/culling/scan");
-  const { clusters } = (await (await request.get("/api/culling/clusters")).json()) as { clusters: { id: string; photoCount: number }[] };
-  return { clusterId: clusters.find((c) => c.photoCount === 2)!.id };
+  const { bursts } = (await (await request.get("/api/culling/bursts")).json()) as { bursts: { number: number; photoCount: number }[] };
+  return { burstNumber: bursts.find((b) => b.photoCount === 2)!.number };
 }

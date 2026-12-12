@@ -2,10 +2,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ScanSearch } from "lucide-react";
 
-import { listClusters, scanIncoming } from "@/api/sdk.gen";
-import { clusterStatus, clusterStatusClass } from "@/tools/culling/lib/clusterStatus";
+import { listBursts, scanIncoming } from "@/api/sdk.gen";
 import { PhotoImage } from "@/tools/culling/PhotoImage";
-import { clustersKey } from "@/tools/culling/lib/queryKeys";
+import { burstsKey } from "@/tools/culling/lib/queryKeys";
 import { scanSummary } from "@/tools/culling/lib/scanSummary";
 
 function ScanButton() {
@@ -15,7 +14,7 @@ function ScanButton() {
       const { data } = await scanIncoming({ throwOnError: true });
       return data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: clustersKey }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: burstsKey }),
   });
 
   return (
@@ -52,12 +51,12 @@ function ScanButton() {
   );
 }
 
-function ClusterList() {
+function BurstList() {
   const { data, error, isPending } = useQuery({
-    queryKey: clustersKey,
+    queryKey: burstsKey,
     queryFn: async () => {
-      const { data } = await listClusters({ throwOnError: true });
-      return data.clusters;
+      const { data } = await listBursts({ throwOnError: true });
+      return data.bursts;
     },
   });
 
@@ -66,32 +65,35 @@ function ClusterList() {
   if (data.length === 0) {
     return (
       <p className="rounded-lg border border-dashed border-slate-700 p-6 text-slate-400">
-        No Clusters yet. Drop photos into the culling/incoming directory of the data volume, then press Scan.
+        No Bursts yet. Drop photos into the culling/incoming directory of the data volume, then press Scan.
       </p>
     );
   }
   return (
     <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      {data.map((cluster) => (
-        <li key={cluster.id} className="min-w-0">
+      {data.map((burst) => (
+        <li key={burst.number} className="min-w-0">
           <Link
-            to="/culling/$id"
-            params={{ id: cluster.id }}
+            to="/culling/review/$number"
+            params={{ number: String(burst.number) }}
             className="flex min-h-11 min-w-0 flex-col overflow-hidden rounded-lg border border-slate-800 hover:bg-slate-900"
           >
-            <PhotoImage kind="thumbnail" path={cluster.firstPhoto} className="aspect-[3/2] w-full" />
+            <PhotoImage kind="thumbnail" path={burst.coverPhoto} className="aspect-[3/2] w-full" />
             <span className="flex min-w-0 flex-col gap-1 p-3">
               <span className="flex min-w-0 items-baseline justify-between gap-2">
-                <span className={`shrink-0 text-sm font-medium ${clusterStatusClass(cluster)}`}>
-                  {clusterStatus(cluster)}
-                </span>
+                <span className="min-w-0 truncate font-medium">Burst {burst.number}</span>
                 <span className="shrink-0 text-sm tabular-nums text-slate-400">
-                  {cluster.photoCount} {cluster.photoCount === 1 ? "Photo" : "Photos"}
+                  {burst.photoCount} {burst.photoCount === 1 ? "Photo" : "Photos"}
                 </span>
               </span>
-              <time dateTime={cluster.startedAt} className="truncate text-sm text-slate-500">
-                {new Date(cluster.startedAt).toLocaleString()}
-              </time>
+              <span className="flex min-w-0 items-baseline justify-between gap-2 text-sm">
+                <time dateTime={burst.startedAt} className="min-w-0 truncate text-slate-500">
+                  {new Date(burst.startedAt).toLocaleString()}
+                </time>
+                <span className={`shrink-0 ${burst.reviewed ? "text-emerald-400" : "text-slate-400"}`}>
+                  {burst.reviewed ? "Reviewed" : "Unreviewed"}
+                </span>
+              </span>
             </span>
           </Link>
         </li>
@@ -105,7 +107,7 @@ export function Culling() {
     <div className="flex min-w-0 flex-col gap-6">
       <h1 className="text-2xl font-semibold">Culling</h1>
       <ScanButton />
-      <ClusterList />
+      <BurstList />
     </div>
   );
 }

@@ -2,17 +2,36 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 
 import { pickPhoto, unpickPhoto } from "@/api/sdk.gen";
-import { clustersKey } from "@/tools/culling/lib/queryKeys";
+import { burstsKey } from "@/tools/culling/lib/queryKeys";
 
-export function PickButton({ path, picked }: { path: string; picked: boolean }) {
+export function PickButton({ path, picked, compact = false }: { path: string; picked: boolean; compact?: boolean }) {
   const queryClient = useQueryClient();
   const toggle = useMutation({
     mutationFn: async () => {
       if (picked) await unpickPhoto({ query: { path }, throwOnError: true });
       else await pickPhoto({ body: { path }, throwOnError: true });
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: clustersKey }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: burstsKey }),
   });
+
+  if (compact) {
+    return (
+      <button
+        type="button"
+        aria-pressed={picked}
+        aria-label={picked ? `Un-pick ${path}` : `Pick ${path}`}
+        disabled={toggle.isPending}
+        onClick={() => toggle.mutate()}
+        className={`inline-flex h-11 w-11 items-center justify-center rounded-full border disabled:opacity-60 ${
+          picked
+            ? "border-emerald-400 bg-emerald-600 text-white hover:bg-emerald-500"
+            : "border-slate-300 bg-slate-950/70 text-slate-100 hover:bg-slate-800"
+        }`}
+      >
+        <Check className="h-5 w-5" aria-hidden />
+      </button>
+    );
+  }
 
   return (
     <div className="flex shrink-0 items-center gap-2">

@@ -157,31 +157,30 @@ export type ToolList = {
     tools: Array<string>;
 };
 
-export type ClusterSummary = {
-    id: string;
+export type BurstSummary = {
+    /**
+     * One-based chronological position; can change when a Scan finds earlier Photos
+     */
+    number: number;
+    /**
+     * Any Photo is Picked, or every Photo carries the reviewed mark
+     */
+    reviewed: boolean;
     photoCount: number;
+    pickCount: number;
     /**
      * Path of the earliest Photo, relative to Incoming
      */
-    firstPhoto: string;
+    coverPhoto: string;
     startedAt: string;
     endedAt: string;
-    /**
-     * Every Photo in the Cluster is reviewed
-     */
-    done: boolean;
-    /**
-     * Done with no Picks
-     */
-    rejected: boolean;
-    pickCount: number;
 };
 
-export type ClusterList = {
-    clusters: Array<ClusterSummary>;
+export type BurstList = {
+    bursts: Array<BurstSummary>;
 };
 
-export type ClusterPhoto = {
+export type BurstPhoto = {
     picked: boolean;
     /**
      * Path of the RAW (or lone JPEG), relative to Incoming
@@ -194,13 +193,8 @@ export type ClusterPhoto = {
     capturedAt: string;
 };
 
-export type ClusterDetail = ClusterSummary & {
-    photos: Array<ClusterPhoto & {
-        /**
-         * Zero-based index of the Burst within the Cluster, for drawing dividers
-         */
-        burst: number;
-    }>;
+export type BurstDetail = BurstSummary & {
+    photos: Array<BurstPhoto>;
 };
 
 export type UnreadableFile = {
@@ -243,6 +237,8 @@ export type BundleFile = {
     path: string;
     size: number;
 };
+
+export type BurstNumber = number;
 
 export type CameraId = string;
 
@@ -300,71 +296,71 @@ export type ScanIncomingResponses = {
 
 export type ScanIncomingResponse = ScanIncomingResponses[keyof ScanIncomingResponses];
 
-export type ListClustersData = {
+export type ListBurstsData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/culling/clusters';
+    url: '/api/culling/bursts';
 };
 
-export type ListClustersResponses = {
+export type ListBurstsResponses = {
     /**
-     * All Clusters
+     * All Bursts
      */
-    200: ClusterList;
+    200: BurstList;
 };
 
-export type ListClustersResponse = ListClustersResponses[keyof ListClustersResponses];
+export type ListBurstsResponse = ListBurstsResponses[keyof ListBurstsResponses];
 
-export type GetClusterData = {
+export type GetBurstData = {
     body?: never;
     path: {
-        id: string;
+        number: number;
     };
     query?: never;
-    url: '/api/culling/clusters/{id}';
+    url: '/api/culling/bursts/{number}';
 };
 
-export type GetClusterErrors = {
+export type GetBurstErrors = {
     /**
-     * No such Cluster
+     * No such Burst
      */
     404: unknown;
 };
 
-export type GetClusterResponses = {
+export type GetBurstResponses = {
     /**
-     * The Cluster
+     * The Burst
      */
-    200: ClusterDetail;
+    200: BurstDetail;
 };
 
-export type GetClusterResponse = GetClusterResponses[keyof GetClusterResponses];
+export type GetBurstResponse = GetBurstResponses[keyof GetBurstResponses];
 
-export type MarkClusterDoneData = {
+export type MarkBurstReviewedData = {
     body?: never;
     path: {
-        id: string;
+        number: number;
     };
     query?: never;
-    url: '/api/culling/clusters/{id}/done';
+    url: '/api/culling/bursts/{number}/reviewed';
 };
 
-export type MarkClusterDoneErrors = {
+export type MarkBurstReviewedErrors = {
     /**
-     * No such Cluster
+     * No such Burst
      */
     404: unknown;
 };
 
-export type MarkClusterDoneResponses = {
+export type MarkBurstReviewedResponses = {
     /**
-     * The Cluster, now Done
+     * The Burst, now Reviewed
      */
-    200: ClusterDetail;
+    200: BurstDetail;
 };
 
-export type MarkClusterDoneResponse = MarkClusterDoneResponses[keyof MarkClusterDoneResponses];
+export type MarkBurstReviewedResponse = MarkBurstReviewedResponses[keyof MarkBurstReviewedResponses];
 
 export type UnpickPhotoData = {
     body?: never;
@@ -386,7 +382,7 @@ export type UnpickPhotoResponses = {
     /**
      * The Photo, now not picked
      */
-    200: ClusterPhoto;
+    200: BurstPhoto;
 };
 
 export type UnpickPhotoResponse = UnpickPhotoResponses[keyof UnpickPhotoResponses];
@@ -414,7 +410,7 @@ export type PickPhotoResponses = {
     /**
      * The Photo, now picked
      */
-    200: ClusterPhoto;
+    200: BurstPhoto;
 };
 
 export type PickPhotoResponse = PickPhotoResponses[keyof PickPhotoResponses];

@@ -1,1 +1,1 @@
-export const clustersKey = ["culling", "clusters"];
+export const burstsKey = ["culling", "bursts"];
