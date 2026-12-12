@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { routes } from "./routes";
-import { createBundle, createSnippet, seedWorstCaseData } from "./seed";
+import { createBundle, createSnippet, seedCullingPhotos, seedWorstCaseData } from "./seed";
 import { skipList } from "./skip-list";
 
 const widths = [360, 390];
@@ -71,14 +71,17 @@ async function expectFits(page: Page, within?: Locator) {
 let bundleId = "";
 let snippetId = "";
 let importId = "";
+let clusterId = "";
 
 test.beforeAll(async ({ request }) => {
   ({ bundleId, snippetId, importId } = await seedWorstCaseData(request));
+  ({ clusterId } = await seedCullingPhotos(request));
 });
 
 const checkedPages = [
   ...routes.map((route) => ({ route, url: () => route })),
   { route: "/camera-ingester/:id", url: () => `/camera-ingester/${importId}` },
+  { route: "/culling/:id", url: () => `/culling/${clusterId}` },
   { route: "/snippets/new", url: () => "/snippets/new" },
   { route: "/snippets/:id", url: () => `/snippets/${snippetId}` },
 ];
@@ -215,6 +218,17 @@ for (const width of widths) {
       await expect(page.getByRole("progressbar", { name: "Import progress" })).toBeHidden();
     });
 
+    test("scanning lists Clusters and opening one lists its Photos", async ({ page }) => {
+      await page.goto("/culling");
+      await page.getByRole("button", { name: "Scan" }).click();
+      await expect(page.getByRole("status")).toContainText("Scan complete");
+      await expectFits(page);
+      await page.getByRole("link", { name: /2 Photos/ }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "2 Photos" })).toBeVisible();
+      await expect(page.getByText("+ JPEG")).toBeVisible();
+      await expectFits(page);
+    });
+
     test("new bundle dialog fits", async ({ page }) => {
       await page.goto("/files");
       await page.getByRole("button", { name: "New Bundle" }).click();
@@ -314,5 +328,6 @@ test("culling is offered in navigation and on the home page when the data direct
   await expect(nav(page).getByRole("link", { name: "Culling" })).toBeVisible();
   await expect(page.getByRole("main").getByRole("link", { name: /Culling/ })).toBeVisible();
   await page.goto("/culling");
-  await expect(page.getByText("No Clusters yet")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Culling" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Scan" })).toBeVisible();
 });

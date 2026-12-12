@@ -1,12 +1,17 @@
 package server_test
 
 import (
+	"context"
 	"encoding/json"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/ReidMason/toolshed/internal/tools/culling"
 	"github.com/ReidMason/toolshed/internal/tools/snippets"
@@ -61,5 +66,234 @@ func TestCullingCreatesItsSubdirectoriesUnderTheDataDirectory(t *testing.T) {
 		if info, err := os.Stat(filepath.Join(dir, "culling", sub)); err != nil || !info.IsDir() {
 			t.Errorf("culling/%s missing: %v", sub, err)
 		}
+	}
+}
+
+type fakeVolume struct {
+	files map[string]fakeFile
+	edits int
+}
+
+type fakeFile struct {
+	content string
+	mtime   time.Time
+}
+
+func newFakeVolume() *fakeVolume { return &fakeVolume{files: map[string]fakeFile{}} }
+
+// add places a file whose content is its capture time, or any other text for an unreadable file.
+func (v *fakeVolume) add(path, content string) {
+	v.edits++
+	v.files[path] = fakeFile{content: content, mtime: time.Date(2024, 1, 1, 0, 0, v.edits, 0, time.UTC)}
+}
+
+func (v *fakeVolume) List(context.Context) ([]culling.VolumeFile, error) {
+	var out []culling.VolumeFile
+	for p, f := range v.files {
+		out = append(out, culling.VolumeFile{Path: p, Size: int64(len(f.content)), ModTime: f.mtime})
+	}
+	return out, nil
+}
+
+func (v *fakeVolume) Open(_ context.Context, path string) (io.ReadCloser, error) {
+	f, ok := v.files[path]
+	if !ok {
+		return nil, os.ErrNotExist
+	}
+	return io.NopCloser(strings.NewReader(f.content)), nil
+}
+
+type fakeRawReader struct{}
+
+func (fakeRawReader) CaptureTime(r io.Reader) (time.Time, error) {
+	b, err := io.ReadAll(r)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Parse(time.RFC3339, string(b))
+}
+
+type clusterSummary struct {
+	ID         string    `json:"id"`
+	PhotoCount int       `json:"photoCount"`
+	StartedAt  time.Time `json:"startedAt"`
+}
+
+type clusterDetail struct {
+	ID     string `json:"id"`
+	Photos []struct {
+		Path      string `json:"path"`
+		Companion string `json:"companion"`
+	} `json:"photos"`
+}
+
+type scanResult struct {
+	Added      int `json:"added"`
+	Changed    int `json:"changed"`
+	Unchanged  int `json:"unchanged"`
+	Removed    int `json:"removed"`
+	Unreadable []struct {
+		Path  string `json:"path"`
+		Error string `json:"error"`
+	} `json:"unreadable"`
+}
+
+func cullingServer(t *testing.T, vol *fakeVolume) *httptest.Server {
+	t.Helper()
+	tool, err := culling.New(t.TempDir(), culling.WithVolume(vol), culling.WithRawReader(fakeRawReader{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newTestServer(t, testAssets, tool)
+}
+
+func scan(t *testing.T, srv *httptest.Server) scanResult {
+	t.Helper()
+	resp, err := srv.Client().Post(srv.URL+"/api/culling/scan", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("scan status = %d", resp.StatusCode)
+	}
+	var out scanResult
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func clusters(t *testing.T, srv *httptest.Server) []clusterSummary {
+	t.Helper()
+	_, body := get(t, srv, "/api/culling/clusters")
+	var out struct {
+		Clusters []clusterSummary `json:"clusters"`
+	}
+	if err := json.Unmarshal([]byte(body), &out); err != nil {
+		t.Fatal(err)
+	}
+	return out.Clusters
+}
+
+func clusterPhotos(t *testing.T, srv *httptest.Server, id string) []string {
+	t.Helper()
+	resp, body := get(t, srv, "/api/culling/clusters/"+id)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("detail status = %d", resp.StatusCode)
+	}
+	var d clusterDetail
+	if err := json.Unmarshal([]byte(body), &d); err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, p := range d.Photos {
+		if p.Companion != "" {
+			out = append(out, p.Path+"+"+p.Companion)
+		} else {
+			out = append(out, p.Path)
+		}
+	}
+	return out
+}
+
+func TestScanGroupsPhotosTakenCloseTogetherIntoOneCluster(t *testing.T) {
+	vol := newFakeVolume()
+	vol.add("DSC0001.ARW", "2024-05-01T10:00:00Z")
+	vol.add("DSC0002.ARW", "2024-05-01T10:00:01Z")
+	vol.add("DSC0003.ARW", "2024-05-01T10:00:02Z")
+	srv := cullingServer(t, vol)
+
+	if res := scan(t, srv); res.Added != 3 {
+		t.Fatalf("scan = %+v", res)
+	}
+	got := clusters(t, srv)
+	if len(got) != 1 || got[0].PhotoCount != 3 {
+		t.Fatalf("clusters = %+v", got)
+	}
+	if photos := clusterPhotos(t, srv, got[0].ID); !slices.Equal(photos, []string{"DSC0001.ARW", "DSC0002.ARW", "DSC0003.ARW"}) {
+		t.Fatalf("photos = %v", photos)
+	}
+}
+
+func TestAPhotoWithNoNeighboursIsAClusterOfOne(t *testing.T) {
+	vol := newFakeVolume()
+	vol.add("a.ARW", "2024-05-01T10:00:00Z")
+	vol.add("b.ARW", "2024-05-01T10:00:01Z")
+	vol.add("lonely.ARW", "2024-05-01T11:00:00Z")
+	srv := cullingServer(t, vol)
+	scan(t, srv)
+
+	got := clusters(t, srv)
+	if len(got) != 2 || got[0].PhotoCount != 2 || got[1].PhotoCount != 1 {
+		t.Fatalf("clusters = %+v", got)
+	}
+	if !got[0].StartedAt.Before(got[1].StartedAt) {
+		t.Fatalf("clusters not in time order: %+v", got)
+	}
+}
+
+func TestARawAndItsSameNamedJpegAreOnePhotoAndALoneJpegIsAPhoto(t *testing.T) {
+	vol := newFakeVolume()
+	vol.add("trip/DSC0001.ARW", "2024-05-01T10:00:00Z")
+	vol.add("trip/DSC0001.JPG", "2024-05-01T10:00:00Z")
+	vol.add("trip/DSC0002.jpg", "2024-05-01T10:00:01Z")
+	vol.add("other/DSC0001.JPG", "2024-05-01T10:00:02Z")
+	vol.add("notes.txt", "not a photo")
+	srv := cullingServer(t, vol)
+
+	res := scan(t, srv)
+	if res.Added != 3 || len(res.Unreadable) != 0 {
+		t.Fatalf("scan = %+v", res)
+	}
+	got := clusters(t, srv)
+	if len(got) != 1 {
+		t.Fatalf("clusters = %+v", got)
+	}
+	want := []string{"trip/DSC0001.ARW+trip/DSC0001.JPG", "trip/DSC0002.jpg", "other/DSC0001.JPG"}
+	if photos := clusterPhotos(t, srv, got[0].ID); !slices.Equal(photos, want) {
+		t.Fatalf("photos = %v", photos)
+	}
+}
+
+func TestScanReportsUnreadableFilesAndStillAddsTheRest(t *testing.T) {
+	vol := newFakeVolume()
+	vol.add("good.ARW", "2024-05-01T10:00:00Z")
+	vol.add("broken.ARW", "garbage")
+	srv := cullingServer(t, vol)
+
+	res := scan(t, srv)
+	if res.Added != 1 || len(res.Unreadable) != 1 || res.Unreadable[0].Path != "broken.ARW" || res.Unreadable[0].Error == "" {
+		t.Fatalf("scan = %+v", res)
+	}
+	if got := clusters(t, srv); len(got) != 1 {
+		t.Fatalf("clusters = %+v", got)
+	}
+}
+
+func TestRescanSkipsUnchangedFilesRefreshesChangedOnesAndForgetsVanishedOnes(t *testing.T) {
+	vol := newFakeVolume()
+	vol.add("a.ARW", "2024-05-01T10:00:00Z")
+	vol.add("b.ARW", "2024-05-01T10:00:01Z")
+	vol.add("c.ARW", "2024-05-01T12:00:00Z")
+	srv := cullingServer(t, vol)
+	scan(t, srv)
+
+	vol.add("b.ARW", "2024-05-01T13:00:00Z")
+	delete(vol.files, "c.ARW")
+	res := scan(t, srv)
+	if res.Added != 0 || res.Changed != 1 || res.Unchanged != 1 || res.Removed != 1 {
+		t.Fatalf("scan = %+v", res)
+	}
+	got := clusters(t, srv)
+	if len(got) != 2 || got[0].PhotoCount != 1 || got[1].PhotoCount != 1 {
+		t.Fatalf("clusters = %+v", got)
+	}
+}
+
+func TestUnknownClusterIsNotFound(t *testing.T) {
+	srv := cullingServer(t, newFakeVolume())
+	if resp, _ := get(t, srv, "/api/culling/clusters/nope"); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status = %d", resp.StatusCode)
 	}
 }
