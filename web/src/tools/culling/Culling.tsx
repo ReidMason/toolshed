@@ -1,12 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Play, ScanSearch } from "lucide-react";
 
-import { listBursts, scanIncoming } from "@/api/sdk.gen";
+import { scanIncoming } from "@/api/sdk.gen";
 import { PhotoImage } from "@/tools/culling/PhotoImage";
 import { firstUnreviewedNumber } from "@/tools/culling/lib/firstUnreviewed";
 import { burstsKey } from "@/tools/culling/lib/queryKeys";
 import { scanSummary } from "@/tools/culling/lib/scanSummary";
+import { useBursts } from "@/tools/culling/lib/useBursts";
 
 function ScanButton() {
   const queryClient = useQueryClient();
@@ -53,13 +54,7 @@ function ScanButton() {
 }
 
 function BurstList() {
-  const { data, error, isPending } = useQuery({
-    queryKey: burstsKey,
-    queryFn: async () => {
-      const { data } = await listBursts({ throwOnError: true });
-      return data.bursts;
-    },
-  });
+  const { data, error, isPending } = useBursts();
 
   if (isPending) return <p className="text-slate-400">Loading</p>;
   if (error) return <p className="text-red-400">Backend unavailable</p>;

@@ -22,8 +22,17 @@ function useMarkReviewed(number: number, onSuccess?: () => void) {
   });
 }
 
-const dialogButtonClass =
-  "inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-slate-600 px-4 font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-60";
+const outlineButtonClass =
+  "inline-flex min-h-11 items-center justify-center rounded-md border border-slate-600 px-4 font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-60";
+const dialogButtonClass = `${outlineButtonClass} flex-1`;
+
+function FailedAlert() {
+  return (
+    <span role="alert" className="text-sm text-red-400">
+      Failed
+    </span>
+  );
+}
 
 function MarkReviewedPrompt({ number, onDone, onCancel }: { number: number; onDone: () => void; onCancel: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -42,8 +51,8 @@ function MarkReviewedPrompt({ number, onDone, onCancel }: { number: number; onDo
         No pictures selected. Mark as reviewed?
       </h2>
       {mark.error && (
-        <p role="alert" className="mt-2 text-sm text-red-400">
-          Failed
+        <p className="mt-2">
+          <FailedAlert />
         </p>
       )}
       <div className="mt-4 flex gap-2">
@@ -66,15 +75,11 @@ function MarkReviewedButton({ number }: { number: number }) {
         type="button"
         disabled={mark.isPending}
         onClick={() => mark.mutate()}
-        className="inline-flex min-h-11 items-center rounded-md border border-slate-600 px-4 font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-60"
+        className={outlineButtonClass}
       >
         Mark reviewed
       </button>
-      {mark.error && (
-        <span role="alert" className="text-sm text-red-400">
-          Failed
-        </span>
-      )}
+      {mark.error && <FailedAlert />}
     </div>
   );
 }
@@ -107,9 +112,8 @@ export function BurstPage() {
   };
   const goToNextBurst = () => {
     const target = burstNumber + 1;
-    if (total !== undefined && target > total) return;
     if (data && !data.reviewed) setPromptTarget(target);
-    else goToNeighbourBurst(target);
+    else if (total === undefined || target <= total) goToNeighbourBurst(target);
   };
   const swipe = useSwipeNav(
     openIndex >= 0
@@ -162,6 +166,7 @@ export function BurstPage() {
       <BurstNav
         number={burstNumber}
         total={total}
+        nextDisabled={total !== undefined && burstNumber >= total && data.reviewed}
         onPrevious={() => goToNeighbourBurst(burstNumber - 1)}
         onNext={goToNextBurst}
       />
@@ -175,7 +180,8 @@ export function BurstPage() {
           number={data.number}
           onDone={() => {
             setPromptTarget(null);
-            goToNeighbourBurst(promptTarget);
+            if (total !== undefined && promptTarget > total) void navigate({ to: "/culling" });
+            else goToNeighbourBurst(promptTarget);
           }}
           onCancel={() => setPromptTarget(null)}
         />

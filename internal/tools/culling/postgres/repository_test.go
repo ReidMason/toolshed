@@ -166,3 +166,22 @@ func TestStateSurvivesReopeningTheRepository(t *testing.T) {
 		t.Fatalf("list = %+v, want %+v", got, want)
 	}
 }
+
+func TestReviewedMarkIsStoredPerPhoto(t *testing.T) {
+	repo := openRepo(t)
+	ctx := context.Background()
+	marked := culling.Photo{Path: "a.JPG", Size: 1, Reviewed: true}
+	plain := culling.Photo{Path: "b.JPG", Size: 1}
+	for _, p := range []culling.Photo{marked, plain} {
+		if err := repo.Save(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := repo.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || !got[0].Reviewed || got[1].Reviewed {
+		t.Fatalf("reviewed marks = %+v, want only a.JPG marked", got)
+	}
+}

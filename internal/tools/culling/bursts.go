@@ -8,11 +8,15 @@ import (
 	"github.com/ReidMason/toolshed/internal/httpx"
 )
 
-// burst is one run of Photos in capture order; its number is its 1-based chronological position.
+// burst numbers are 1-based chronological positions, so they shift when a Scan adds or removes Photos.
 type burst struct {
 	number int
 	photos []Photo
 }
+
+func (b burst) cover() Photo { return b.photos[0] }
+
+func (b burst) endedAt() time.Time { return b.photos[len(b.photos)-1].CapturedAt }
 
 func (b burst) pickCount() int {
 	n := 0
@@ -24,7 +28,6 @@ func (b burst) pickCount() int {
 	return n
 }
 
-// reviewed is true when any Photo is Picked or every Photo carries the reviewed mark.
 func (b burst) reviewed() bool {
 	if b.pickCount() > 0 {
 		return true
@@ -71,9 +74,9 @@ func summaryOf(b burst) burstSummary {
 		Reviewed:   b.reviewed(),
 		PhotoCount: len(b.photos),
 		PickCount:  b.pickCount(),
-		CoverPhoto: b.photos[0].Path,
-		StartedAt:  b.photos[0].CapturedAt,
-		EndedAt:    b.photos[len(b.photos)-1].CapturedAt,
+		CoverPhoto: b.cover().Path,
+		StartedAt:  b.cover().CapturedAt,
+		EndedAt:    b.endedAt(),
 	}
 }
 

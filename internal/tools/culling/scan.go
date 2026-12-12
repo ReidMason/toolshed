@@ -105,12 +105,12 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 			if err != nil {
 				return ScanResult{}, err
 			}
-			t.warmPreviews(ctx, kept)
 			if changed {
 				res.Changed++
 			} else {
 				res.Unchanged++
 			}
+			t.warmPreviews(ctx, kept)
 			continue
 		}
 		captured, err := t.captureTime(ctx, p.Path)
@@ -144,11 +144,13 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 	return res, nil
 }
 
-// warmPreviews caches a Photo's previews so the grid loads fast; a failure is retried on the next Scan or request.
-func (t Tool) warmPreviews(ctx context.Context, p Photo) { _, _ = t.ensurePreviews(ctx, p) }
+// A failed warm is retried on the next Scan or request.
+func (t Tool) warmPreviews(ctx context.Context, p Photo) {
+	if _, ok := t.cachedPreviews(p); !ok {
+		_, _ = t.ensurePreviews(ctx, p)
+	}
+}
 
-// reconcileUnchanged brings a Photo whose RAW is unchanged up to date, keeping Picked and Reviewed. It reports whether
-// a companion change forced a refresh.
 func (t Tool) reconcileUnchanged(ctx context.Context, old, scanned Photo) (Photo, bool, error) {
 	p, err := t.unpickIfCopyMissing(ctx, old)
 	if err != nil {
@@ -163,7 +165,7 @@ func (t Tool) reconcileUnchanged(ctx context.Context, old, scanned Photo) (Photo
 	return p, false, nil
 }
 
-// unpickIfCopyMissing un-picks a Photo when any copy left Selected, removing the rest so a re-Pick cannot duplicate them.
+// Remaining copies are removed so a re-Pick cannot duplicate them.
 func (t Tool) unpickIfCopyMissing(ctx context.Context, p Photo) (Photo, error) {
 	if !p.Picked {
 		return p, nil

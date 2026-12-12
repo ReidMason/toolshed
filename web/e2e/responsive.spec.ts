@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { routes } from "./routes";
-import { createBundle, createSnippet, seedCullingPhotos, seedWorstCaseData } from "./seed";
+import { createBundle, createSnippet, seedCullingPhotos, seedNewLastBurst, seedWorstCaseData } from "./seed";
 import { skipList } from "./skip-list";
 
 const widths = [360, 390];
@@ -265,6 +265,9 @@ for (const width of widths) {
       await page.getByRole("link", { name: /^Open / }).first().click();
       await expect(page.getByRole("button", { name: "Picked" })).toBeVisible();
       await expectFits(page);
+      for (const name of ["Next", "Open full size"]) {
+        expect((await page.getByRole("link", { name }).boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      }
       await page.getByRole("button", { name: "Picked" }).click();
       await expect(page.getByRole("button", { name: "Pick", exact: true })).toBeVisible();
 
@@ -420,6 +423,33 @@ for (const width of widths) {
       await page.getByRole("button", { name: "Next" }).click();
       await expect(page).toHaveURL(at(n + 1));
       await expect(prompt).toBeHidden();
+    });
+
+    test("Next on the last unreviewed Burst asks to mark it reviewed and returns to the overview", async ({ page, request }) => {
+      await seedNewLastBurst(request, `last-${width}.ARW`, `2024:05:02 ${width === 360 ? "01" : "02"}:00:00`);
+      const bursts = ((await (await request.get("/api/culling/bursts")).json()) as { bursts: { number: number; reviewed: boolean }[] }).bursts;
+      const n = bursts.length;
+      const prompt = page.getByRole("dialog", { name: "No pictures selected. Mark as reviewed?" });
+      const next = page.getByRole("button", { name: "Next" });
+
+      await page.goto(`/culling/review/${n}`);
+      await expect(page.getByText(`Burst ${n} of ${n}`)).toBeVisible();
+      await expect(next).toBeEnabled();
+      await next.click();
+      await expect(prompt).toBeVisible();
+      await expectFits(page, prompt);
+      await prompt.getByRole("button", { name: "Skip" }).click();
+      await expect(page).toHaveURL(/\/culling$/);
+      await expect(page.getByRole("link", { name: new RegExp(`Burst ${n}\\b.*Unreviewed`) })).toBeVisible();
+
+      await page.goto(`/culling/review/${n}`);
+      await next.click();
+      await prompt.getByRole("button", { name: "Mark reviewed" }).click();
+      await expect(page).toHaveURL(/\/culling$/);
+      await expect(page.getByRole("link", { name: new RegExp(`Burst ${n}\\b.*Reviewed`) })).toBeVisible();
+
+      await page.goto(`/culling/review/${n}`);
+      await expect(next).toBeDisabled();
     });
 
     test("an out-of-range Burst number returns to the overview", async ({ page }) => {

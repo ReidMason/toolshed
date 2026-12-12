@@ -97,3 +97,9 @@ export async function seedCullingPhotos(request: APIRequestContext): Promise<{ b
   const { bursts } = (await (await request.get("/api/culling/bursts")).json()) as { bursts: { number: number; photoCount: number }[] };
   return { burstNumber: bursts.find((b) => b.photoCount === 2)!.number };
 }
+
+export async function seedNewLastBurst(request: APIRequestContext, name: string, stamp: string) {
+  const incoming = join(process.env.E2E_DATA_DIR!, "culling", "incoming");
+  writeFileSync(join(incoming, name), tiffCaptured(stamp));
+  await request.post("/api/culling/scan");
+}
