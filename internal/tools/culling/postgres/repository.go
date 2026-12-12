@@ -4,11 +4,13 @@ package postgres
 import (
 	"context"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"sort"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ReidMason/toolshed/internal/tools/culling"
@@ -109,16 +111,33 @@ func (r *Repository) List(ctx context.Context) ([]culling.Photo, error) {
 	defer rows.Close()
 	out := []culling.Photo{}
 	for rows.Next() {
-		var p culling.Photo
-		var companionModTime, capturedAt *time.Time
-		if err := rows.Scan(&p.Path, &p.Companion, &p.Size, &p.ModTime, &companionModTime, &p.CompanionSize, &capturedAt, &p.Picks, &p.Picked, &p.Reviewed); err != nil {
+		p, err := scanPhoto(rows)
+		if err != nil {
 			return nil, err
 		}
-		p.CompanionModTime = fromNullable(companionModTime)
-		p.CapturedAt = fromNullable(capturedAt)
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// Get returns the Photo at path, and false when there is none.
+func (r *Repository) Get(ctx context.Context, path string) (culling.Photo, bool, error) {
+	p, err := scanPhoto(r.pool.QueryRow(ctx, "SELECT "+columns+" FROM culling_photos WHERE path = $1", path))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return culling.Photo{}, false, nil
+	}
+	return p, err == nil, err
+}
+
+func scanPhoto(row pgx.Row) (culling.Photo, error) {
+	var p culling.Photo
+	var companionModTime, capturedAt *time.Time
+	if err := row.Scan(&p.Path, &p.Companion, &p.Size, &p.ModTime, &companionModTime, &p.CompanionSize, &capturedAt, &p.Picks, &p.Picked, &p.Reviewed); err != nil {
+		return culling.Photo{}, err
+	}
+	p.CompanionModTime = fromNullable(companionModTime)
+	p.CapturedAt = fromNullable(capturedAt)
+	return p, nil
 }
 
 // Save inserts the Photo or replaces the one at its path.

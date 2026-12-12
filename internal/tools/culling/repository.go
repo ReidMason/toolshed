@@ -10,6 +10,7 @@ import (
 // Repository holds the Photos currently in Incoming.
 type Repository interface {
 	List(ctx context.Context) ([]Photo, error)
+	Get(ctx context.Context, path string) (Photo, bool, error)
 	Save(ctx context.Context, p Photo) error
 	Delete(ctx context.Context, paths []string) error
 }
@@ -33,6 +34,13 @@ func (r *MemoryRepository) List(context.Context) ([]Photo, error) {
 	}
 	slices.SortFunc(out, func(a, b Photo) int { return cmp.Compare(a.Path, b.Path) })
 	return out, nil
+}
+
+func (r *MemoryRepository) Get(_ context.Context, path string) (Photo, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	p, ok := r.photos[path]
+	return p, ok, nil
 }
 
 func (r *MemoryRepository) Save(_ context.Context, p Photo) error {

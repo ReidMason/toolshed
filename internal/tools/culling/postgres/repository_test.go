@@ -185,3 +185,21 @@ func TestReviewedMarkIsStoredPerPhoto(t *testing.T) {
 		t.Fatalf("reviewed marks = %+v, want only a.JPG marked", got)
 	}
 }
+
+func TestGetReturnsOnlyThePhotoAtThePath(t *testing.T) {
+	repo := openRepo(t)
+	ctx := context.Background()
+	want := culling.Photo{Path: "trip/a.ARW", Size: 1, ModTime: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Picks: []string{}}
+	for _, p := range []culling.Photo{want, {Path: "trip/b.ARW", ModTime: want.ModTime, Picks: []string{}}} {
+		if err := repo.Save(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, ok, err := repo.Get(ctx, "trip/a.ARW")
+	if err != nil || !ok || !samePhoto(got, want) {
+		t.Fatalf("get = %+v, %v, %v", got, ok, err)
+	}
+	if _, ok, err := repo.Get(ctx, "trip/missing.ARW"); err != nil || ok {
+		t.Fatalf("get missing = %v, %v", ok, err)
+	}
+}

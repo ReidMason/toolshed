@@ -20,16 +20,14 @@ var errPhotoNotFound = errors.New("photo not found")
 func WithSelected(s Selected) Option { return func(t *Tool) { t.selected = s } }
 
 func (t Tool) findPhoto(ctx context.Context, photoPath string) (Photo, error) {
-	photos, err := t.repo.List(ctx)
+	p, ok, err := t.repo.Get(ctx, photoPath)
 	if err != nil {
 		return Photo{}, err
 	}
-	for _, p := range photos {
-		if p.Path == photoPath {
-			return p, nil
-		}
+	if !ok {
+		return Photo{}, errPhotoNotFound
 	}
-	return Photo{}, errPhotoNotFound
+	return p, nil
 }
 
 // putUnique copies an Incoming file into Selected, suffixing the name on a clash, and returns the path used.
