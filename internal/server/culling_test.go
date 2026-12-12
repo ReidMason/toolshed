@@ -72,6 +72,7 @@ func TestCullingCreatesItsSubdirectoriesUnderTheDataDirectory(t *testing.T) {
 type fakeVolume struct {
 	files map[string]fakeFile
 	edits int
+	opens int
 }
 
 type fakeFile struct {
@@ -96,6 +97,7 @@ func (v *fakeVolume) List(context.Context) ([]culling.VolumeFile, error) {
 }
 
 func (v *fakeVolume) Open(_ context.Context, path string) (io.ReadCloser, error) {
+	v.opens++
 	f, ok := v.files[path]
 	if !ok {
 		return nil, os.ErrNotExist

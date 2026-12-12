@@ -99,6 +99,9 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 		old, exists := byPath[p.Path]
 		if exists && old.Size == p.Size && old.ModTime.Equal(p.ModTime) && old.Companion == p.Companion {
 			present[p.Path] = true
+			if err := t.unpickIfCopyMissing(ctx, old); err != nil {
+				return ScanResult{}, err
+			}
 			res.Unchanged++
 			continue
 		}
@@ -132,4 +135,24 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 	t.dropPreviews(vanished)
 	res.Removed = len(vanished)
 	return res, nil
+}
+
+// unpickIfCopyMissing clears a Pick whose copy left Selected, keeping Reviewed.
+func (t Tool) unpickIfCopyMissing(ctx context.Context, p Photo) error {
+	if !p.Picked {
+		return nil
+	}
+	for _, c := range p.Picks {
+		ok, err := t.selected.Exists(ctx, c)
+		if err != nil {
+			return fmt.Errorf("check selected copy: %w", err)
+		}
+		if ok {
+			continue
+		}
+		p.Picked = false
+		p.Picks = nil
+		return t.repo.Save(ctx, p)
+	}
+	return nil
 }
