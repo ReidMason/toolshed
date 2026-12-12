@@ -37,6 +37,8 @@ export function useSwipeNav({ onPrevious, onNext }: Handlers) {
       if (dx < 0) latest.current.onNext();
       else latest.current.onPrevious();
     },
+    // A mouse swipe starting on previously selected text would otherwise become a native drag and cancel the pointer.
+    onDragStart: (event: { preventDefault: () => void }) => event.preventDefault(),
     onPointerCancel: () => {
       start.current = null;
     },
