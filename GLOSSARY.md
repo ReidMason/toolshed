@@ -40,28 +40,34 @@ _Avoid_: Skipped, rejected
 A card file that was left out of an Import because an identical file is stored by an earlier Import. It is listed in the Import summary.
 _Avoid_: Duplicate, skipped
 
-A self-contained utility offered by Toolshed, such as the Percentage Calculator or Files. Each Tool has its own page and appears in the navigation and on the home page.
 **Photo**:
 A single shot taken by the camera, usually a RAW file. A JPEG with the same name alongside a RAW belongs to the same Photo; a lone JPEG is a Photo on its own.
 _Avoid_: Image, picture, file
+
 **Burst**:
 A run of Photos taken in quick succession, grouped by how close together they were taken. A Photo with no neighbours is a Burst of one.
 _Avoid_: Group, series, sequence
+
 **Cluster**:
 A set of neighbouring Bursts that look alike, such as repeated quick runs at the same subject separated by a brief pause. A Cluster is the unit the user picks from.
 _Avoid_: Group, scene, batch
+
 **Pick**:
 A Photo chosen to keep from its Cluster. A Cluster can have any number of Picks, including none.
 _Avoid_: Favourite, select, keeper
+
 **Done**:
 The state of a Cluster once the user has confirmed they have finished picking from it. A Done Cluster with no Picks has been rejected; one that is not Done is simply unreviewed. A Cluster stops being Done when a new Photo joins it.
 _Avoid_: Reviewed, completed
+
 **Scan**:
 A manual action that finds new Photos in the Incoming directory and sorts them into Bursts and Clusters.
 _Avoid_: Import, ingest, sync
+
 **Incoming**:
 The directory where Photos are dropped for culling. Its files are never moved or deleted.
 _Avoid_: Inbox, source
+
 **Selected**:
 The directory that holds copies of the Picks.
 _Avoid_: Output, keepers, export
