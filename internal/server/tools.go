@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 
+	"github.com/ReidMason/toolshed/internal/httpx"
 	"github.com/ReidMason/toolshed/internal/tools/cameraingester"
 	"github.com/ReidMason/toolshed/internal/tools/files"
 	"github.com/ReidMason/toolshed/internal/tools/snippets"
@@ -46,4 +47,14 @@ func mountTools(mux *http.ServeMux, tools []Tool) {
 		prefix := "/api/" + t.ID()
 		mux.Handle(prefix+"/", http.StripPrefix(prefix, sub))
 	}
+}
+
+func registerToolList(mux *http.ServeMux, tools []Tool) {
+	ids := make([]string, 0, len(tools))
+	for _, t := range tools {
+		ids = append(ids, t.ID())
+	}
+	mux.HandleFunc("GET /api/tools", func(w http.ResponseWriter, r *http.Request) {
+		httpx.WriteJSON(w, map[string][]string{"tools": ids})
+	})
 }

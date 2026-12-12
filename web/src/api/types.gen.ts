@@ -153,6 +153,16 @@ export type Health = {
     version: string;
 };
 
+export type ToolList = {
+    tools: Array<string>;
+};
+
+export type ClusterList = {
+    clusters: Array<{
+        [key: string]: unknown;
+    }>;
+};
+
 export type DuplicatePaths = {
     error: string;
     /**
@@ -204,6 +214,38 @@ export type GetHealthResponses = {
 };
 
 export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
+
+export type ListToolsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/tools';
+};
+
+export type ListToolsResponses = {
+    /**
+     * Mounted Tool IDs
+     */
+    200: ToolList;
+};
+
+export type ListToolsResponse = ListToolsResponses[keyof ListToolsResponses];
+
+export type ListClustersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/culling/clusters';
+};
+
+export type ListClustersResponses = {
+    /**
+     * All Clusters
+     */
+    200: ClusterList;
+};
+
+export type ListClustersResponse = ListClustersResponses[keyof ListClustersResponses];
 
 export type ListCamerasData = {
     body?: never;

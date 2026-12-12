@@ -14,6 +14,28 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+  /api/tools:
+    get:
+      operationId: listTools
+      summary: IDs of the backend Tools that are mounted
+      responses:
+        "200":
+          description: Mounted Tool IDs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ToolList"
+  /api/culling/clusters:
+    get:
+      operationId: listClusters
+      summary: List Clusters to review (Culling Tool, present only when DATA_DIR is set)
+      responses:
+        "200":
+          description: All Clusters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterList"
   /api/camera-ingester/cameras:
     get:
       operationId: listCameras
@@ -838,6 +860,22 @@ components:
           type: string
         version:
           type: string
+    ToolList:
+      type: object
+      required: [tools]
+      properties:
+        tools:
+          type: array
+          items:
+            type: string
+    ClusterList:
+      type: object
+      required: [clusters]
+      properties:
+        clusters:
+          type: array
+          items:
+            type: object
     DuplicatePaths:
       type: object
       required: [error, paths]

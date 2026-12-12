@@ -29,5 +29,10 @@ Or run the container image on port 8080.
 | `S3_REGION` | | Optional region |
 | `S3_USE_SSL` | `false` | `true` to use https |
 | `MEDIA_DIR` | unset | Directory Camera Ingester Media is stored in (mount a volume here); unset keeps Media in memory |
+| `DATA_DIR` | unset | Existing directory mounted as the data volume; unset hides the Culling Tool |
+
+## Data directory
+
+`DATA_DIR` is the one mount point for any Tool that needs disk. Each Tool owns a subdirectory named after it, created on startup. Culling uses `culling/incoming` (drop photos here), `culling/selected` (copies of Picks) and `culling/cache` (disposable previews). Mount one volume, for example `- toolshed-data:/data` with `DATA_DIR: /data`, as in `compose.yaml`.
 
 There is no in-app authentication.

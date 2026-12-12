@@ -1,6 +1,8 @@
 package config_test
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -107,5 +109,31 @@ func TestMediaDirIsOptional(t *testing.T) {
 	cfg, err = config.Load(env(map[string]string{"MEDIA_DIR": "/media"}))
 	if err != nil || cfg.MediaDir != "/media" {
 		t.Fatalf("cfg = %+v, err = %v", cfg, err)
+	}
+}
+
+func TestDataDirIsOptional(t *testing.T) {
+	cfg, err := config.Load(env(nil))
+	if err != nil || cfg.DataDir != "" {
+		t.Fatalf("cfg = %+v err = %v", cfg, err)
+	}
+}
+
+func TestDataDirMustBeAnExistingDirectory(t *testing.T) {
+	dir := t.TempDir()
+	cfg, err := config.Load(env(map[string]string{"DATA_DIR": dir}))
+	if err != nil || cfg.DataDir != dir {
+		t.Fatalf("cfg = %+v err = %v", cfg, err)
+	}
+
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{filepath.Join(dir, "missing"), file} {
+		_, err := config.Load(env(map[string]string{"DATA_DIR": bad}))
+		if err == nil || !strings.Contains(err.Error(), "DATA_DIR") {
+			t.Errorf("DATA_DIR=%q: err = %v", bad, err)
+		}
 	}
 }
