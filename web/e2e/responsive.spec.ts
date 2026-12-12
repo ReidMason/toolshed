@@ -366,7 +366,7 @@ for (const width of widths) {
       await expect(page.getByRole("button", { name: /^Un-pick / })).toHaveCount(0);
     });
 
-    test("Next from an unreviewed Burst with no Picks asks to mark it reviewed", async ({ page, request }) => {
+    test("Next from an unreviewed Burst marks it reviewed and moves on", async ({ page, request }) => {
       const listed = async () =>
         ((await (await request.get("/api/culling/bursts")).json()) as { bursts: { number: number; reviewed: boolean }[] }).bursts;
       await page.goto("/culling");
@@ -377,74 +377,31 @@ for (const width of widths) {
       test.skip(!target, "no unreviewed Burst left by earlier runs");
       const n = target!.number;
       const at = (k: number) => new RegExp(`/culling/review/${k}$`);
-      const prompt = page.getByRole("dialog", { name: "No pictures selected. Mark as reviewed?" });
       const reviewedNow = async () => (await listed()).find((b) => b.number === n)!.reviewed;
-      const swipeLeft = async () => {
-        const box = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
-        await page.mouse.move(300, box.y + 5);
-        await page.mouse.down();
-        await page.mouse.move(60, box.y + 5, { steps: 5 });
-        await page.mouse.up();
-      };
 
       await page.goto(`/culling/review/${n}`);
       await page.getByRole("button", { name: "Previous" }).click();
       await expect(page).toHaveURL(at(n - 1));
-      await expect(prompt).toBeHidden();
-
-      await page.goto(`/culling/review/${n}`);
-      await page.getByRole("button", { name: "Next" }).click();
-      await expect(prompt).toBeVisible();
-      await expect(page).toHaveURL(at(n));
-      await expectFits(page, prompt);
-      for (const name of ["Mark reviewed", "Skip"]) {
-        expect((await prompt.getByRole("button", { name }).boundingBox())?.height).toBeGreaterThanOrEqual(44);
-      }
-      await prompt.getByRole("button", { name: "Skip" }).click();
-      await expect(page).toHaveURL(at(n + 1));
       expect(await reviewedNow()).toBe(false);
 
       await page.goto(`/culling/review/${n}`);
-      await expect(page.getByText(new RegExp(`^Burst ${n} of \\d+$`))).toBeVisible();
-      await page.keyboard.press("ArrowRight");
-      await expect(prompt).toBeVisible();
-      await prompt.getByRole("button", { name: "Skip" }).click();
-      await expect(page).toHaveURL(at(n + 1));
-
-      await page.goto(`/culling/review/${n}`);
-      await expect(page.getByText(new RegExp(`^Burst ${n} of \\d+$`))).toBeVisible();
-      await swipeLeft();
-      await expect(prompt).toBeVisible();
-      await prompt.getByRole("button", { name: "Mark reviewed" }).click();
-      await expect(page).toHaveURL(at(n + 1));
-      expect(await reviewedNow()).toBe(true);
-
-      await page.goto(`/culling/review/${n}`);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
       await page.getByRole("button", { name: "Next" }).click();
       await expect(page).toHaveURL(at(n + 1));
-      await expect(prompt).toBeHidden();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      expect(await reviewedNow()).toBe(true);
     });
 
-    test("Next on the last unreviewed Burst asks to mark it reviewed and returns to the overview", async ({ page, request }) => {
+    test("Next on the last unreviewed Burst marks it reviewed and returns to the overview", async ({ page, request }) => {
       await seedNewLastBurst(request, `last-${width}.ARW`, `2024:05:02 ${width === 360 ? "01" : "02"}:00:00`);
       const bursts = ((await (await request.get("/api/culling/bursts")).json()) as { bursts: { number: number; reviewed: boolean }[] }).bursts;
       const n = bursts.length;
-      const prompt = page.getByRole("dialog", { name: "No pictures selected. Mark as reviewed?" });
       const next = page.getByRole("button", { name: "Next" });
 
       await page.goto(`/culling/review/${n}`);
       await expect(page.getByText(`Burst ${n} of ${n}`)).toBeVisible();
       await expect(next).toBeEnabled();
       await next.click();
-      await expect(prompt).toBeVisible();
-      await expectFits(page, prompt);
-      await prompt.getByRole("button", { name: "Skip" }).click();
-      await expect(page).toHaveURL(/\/culling$/);
-      await expect(page.getByRole("link", { name: new RegExp(`Burst ${n}\\b.*Unreviewed`) })).toBeVisible();
-
-      await page.goto(`/culling/review/${n}`);
-      await next.click();
-      await prompt.getByRole("button", { name: "Mark reviewed" }).click();
       await expect(page).toHaveURL(/\/culling$/);
       await expect(page.getByRole("link", { name: new RegExp(`Burst ${n}\\b.*Reviewed`) })).toBeVisible();
 
