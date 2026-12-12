@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { CheckMediaData, CheckMediaErrors, CheckMediaResponses, CompleteImportData, CompleteImportErrors, CompleteImportResponses, CreateBundleData, CreateBundleErrors, CreateBundleResponses, CreateCameraData, CreateCameraErrors, CreateCameraResponses, CreateSnippetData, CreateSnippetErrors, CreateSnippetResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DeleteImportData, DeleteImportErrors, DeleteImportResponses, DeleteSnippetData, DeleteSnippetErrors, DeleteSnippetResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, GetImportData, GetImportErrors, GetImportResponses, GetMediaOffsetData, GetMediaOffsetErrors, GetMediaOffsetResponses, GetSnippetData, GetSnippetErrors, GetSnippetRawData, GetSnippetRawErrors, GetSnippetRawResponses, GetSnippetResponses, IdentifyCameraData, IdentifyCameraResponses, ListBundlesData, ListBundlesResponses, ListCamerasData, ListCamerasResponses, ListClustersData, ListClustersResponses, ListImportsData, ListImportsResponses, ListSnippetsData, ListSnippetsResponses, ListToolsData, ListToolsResponses, ListVerifiedMediaData, ListVerifiedMediaErrors, ListVerifiedMediaResponses, RelabelImportData, RelabelImportErrors, RelabelImportResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses, RenameCameraData, RenameCameraErrors, RenameCameraResponses, RenameImportData, RenameImportErrors, RenameImportResponses, RenameSnippetData, RenameSnippetErrors, RenameSnippetResponses, StartImportData, StartImportErrors, StartImportResponses, UploadMediaData, UploadMediaErrors, UploadMediaResponses } from './types.gen';
+import type { CheckMediaData, CheckMediaErrors, CheckMediaResponses, CompleteImportData, CompleteImportErrors, CompleteImportResponses, CreateBundleData, CreateBundleErrors, CreateBundleResponses, CreateCameraData, CreateCameraErrors, CreateCameraResponses, CreateSnippetData, CreateSnippetErrors, CreateSnippetResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DeleteImportData, DeleteImportErrors, DeleteImportResponses, DeleteSnippetData, DeleteSnippetErrors, DeleteSnippetResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetClusterData, GetClusterErrors, GetClusterResponses, GetHealthData, GetHealthResponses, GetImportData, GetImportErrors, GetImportResponses, GetMediaOffsetData, GetMediaOffsetErrors, GetMediaOffsetResponses, GetSnippetData, GetSnippetErrors, GetSnippetRawData, GetSnippetRawErrors, GetSnippetRawResponses, GetSnippetResponses, IdentifyCameraData, IdentifyCameraResponses, ListBundlesData, ListBundlesResponses, ListCamerasData, ListCamerasResponses, ListClustersData, ListClustersResponses, ListImportsData, ListImportsResponses, ListSnippetsData, ListSnippetsResponses, ListToolsData, ListToolsResponses, ListVerifiedMediaData, ListVerifiedMediaErrors, ListVerifiedMediaResponses, RelabelImportData, RelabelImportErrors, RelabelImportResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses, RenameCameraData, RenameCameraErrors, RenameCameraResponses, RenameImportData, RenameImportErrors, RenameImportResponses, RenameSnippetData, RenameSnippetErrors, RenameSnippetResponses, ScanIncomingData, ScanIncomingResponses, StartImportData, StartImportErrors, StartImportResponses, UploadMediaData, UploadMediaErrors, UploadMediaResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -29,9 +29,19 @@ export const getHealth = <ThrowOnError extends boolean = false>(options?: Option
 export const listTools = <ThrowOnError extends boolean = false>(options?: Options<ListToolsData, ThrowOnError>): RequestResult<ListToolsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListToolsResponses, unknown, ThrowOnError>({ url: '/api/tools', ...options });
 
 /**
- * List Clusters to review (Culling Tool, present only when DATA_DIR is set)
+ * Scan Incoming for new, changed and vanished Photos (Culling Tool, present only when DATA_DIR is set)
+ */
+export const scanIncoming = <ThrowOnError extends boolean = false>(options?: Options<ScanIncomingData, ThrowOnError>): RequestResult<ScanIncomingResponses, unknown, ThrowOnError> => (options?.client ?? client).post<ScanIncomingResponses, unknown, ThrowOnError>({ url: '/api/culling/scan', ...options });
+
+/**
+ * List Clusters to review in capture-time order (Culling Tool, present only when DATA_DIR is set)
  */
 export const listClusters = <ThrowOnError extends boolean = false>(options?: Options<ListClustersData, ThrowOnError>): RequestResult<ListClustersResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListClustersResponses, unknown, ThrowOnError>({ url: '/api/culling/clusters', ...options });
+
+/**
+ * Get a Cluster with its Photos in capture-time order
+ */
+export const getCluster = <ThrowOnError extends boolean = false>(options: Options<GetClusterData, ThrowOnError>): RequestResult<GetClusterResponses, GetClusterErrors, ThrowOnError> => (options.client ?? client).get<GetClusterResponses, GetClusterErrors, ThrowOnError>({ url: '/api/culling/clusters/{id}', ...options });
 
 /**
  * List Cameras in creation order

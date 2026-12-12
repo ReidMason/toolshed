@@ -25,10 +25,21 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ToolList"
+  /api/culling/scan:
+    post:
+      operationId: scanIncoming
+      summary: Scan Incoming for new, changed and vanished Photos (Culling Tool, present only when DATA_DIR is set)
+      responses:
+        "200":
+          description: What the Scan found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanResult"
   /api/culling/clusters:
     get:
       operationId: listClusters
-      summary: List Clusters to review (Culling Tool, present only when DATA_DIR is set)
+      summary: List Clusters to review in capture-time order (Culling Tool, present only when DATA_DIR is set)
       responses:
         "200":
           description: All Clusters
@@ -36,6 +47,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ClusterList"
+  /api/culling/clusters/{id}:
+    get:
+      operationId: getCluster
+      summary: Get a Cluster with its Photos in capture-time order
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The Cluster
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterDetail"
+        "404":
+          description: No such Cluster
   /api/camera-ingester/cameras:
     get:
       operationId: listCameras
@@ -868,6 +898,23 @@ components:
           type: array
           items:
             type: string
+    ClusterSummary:
+      type: object
+      required: [id, photoCount, firstPhoto, startedAt, endedAt]
+      properties:
+        id:
+          type: string
+        photoCount:
+          type: integer
+        firstPhoto:
+          type: string
+          description: Path of the earliest Photo, relative to Incoming
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
     ClusterList:
       type: object
       required: [clusters]
@@ -875,7 +922,54 @@ components:
         clusters:
           type: array
           items:
-            type: object
+            $ref: "#/components/schemas/ClusterSummary"
+    ClusterPhoto:
+      type: object
+      required: [path, capturedAt]
+      properties:
+        path:
+          type: string
+          description: Path of the RAW (or lone JPEG), relative to Incoming
+        companion:
+          type: string
+          description: Path of the same-named JPEG alongside a RAW
+        capturedAt:
+          type: string
+          format: date-time
+    ClusterDetail:
+      allOf:
+        - $ref: "#/components/schemas/ClusterSummary"
+        - type: object
+          required: [photos]
+          properties:
+            photos:
+              type: array
+              items:
+                $ref: "#/components/schemas/ClusterPhoto"
+    UnreadableFile:
+      type: object
+      required: [path, error]
+      properties:
+        path:
+          type: string
+        error:
+          type: string
+    ScanResult:
+      type: object
+      required: [added, changed, unchanged, removed, unreadable]
+      properties:
+        added:
+          type: integer
+        changed:
+          type: integer
+        unchanged:
+          type: integer
+        removed:
+          type: integer
+        unreadable:
+          type: array
+          items:
+            $ref: "#/components/schemas/UnreadableFile"
     DuplicatePaths:
       type: object
       required: [error, paths]

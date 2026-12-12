@@ -157,10 +157,48 @@ export type ToolList = {
     tools: Array<string>;
 };
 
+export type ClusterSummary = {
+    id: string;
+    photoCount: number;
+    /**
+     * Path of the earliest Photo, relative to Incoming
+     */
+    firstPhoto: string;
+    startedAt: string;
+    endedAt: string;
+};
+
 export type ClusterList = {
-    clusters: Array<{
-        [key: string]: unknown;
-    }>;
+    clusters: Array<ClusterSummary>;
+};
+
+export type ClusterPhoto = {
+    /**
+     * Path of the RAW (or lone JPEG), relative to Incoming
+     */
+    path: string;
+    /**
+     * Path of the same-named JPEG alongside a RAW
+     */
+    companion?: string;
+    capturedAt: string;
+};
+
+export type ClusterDetail = ClusterSummary & {
+    photos: Array<ClusterPhoto>;
+};
+
+export type UnreadableFile = {
+    path: string;
+    error: string;
+};
+
+export type ScanResult = {
+    added: number;
+    changed: number;
+    unchanged: number;
+    removed: number;
+    unreadable: Array<UnreadableFile>;
 };
 
 export type DuplicatePaths = {
@@ -231,6 +269,22 @@ export type ListToolsResponses = {
 
 export type ListToolsResponse = ListToolsResponses[keyof ListToolsResponses];
 
+export type ScanIncomingData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/culling/scan';
+};
+
+export type ScanIncomingResponses = {
+    /**
+     * What the Scan found
+     */
+    200: ScanResult;
+};
+
+export type ScanIncomingResponse = ScanIncomingResponses[keyof ScanIncomingResponses];
+
 export type ListClustersData = {
     body?: never;
     path?: never;
@@ -246,6 +300,31 @@ export type ListClustersResponses = {
 };
 
 export type ListClustersResponse = ListClustersResponses[keyof ListClustersResponses];
+
+export type GetClusterData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/culling/clusters/{id}';
+};
+
+export type GetClusterErrors = {
+    /**
+     * No such Cluster
+     */
+    404: unknown;
+};
+
+export type GetClusterResponses = {
+    /**
+     * The Cluster
+     */
+    200: ClusterDetail;
+};
+
+export type GetClusterResponse = GetClusterResponses[keyof GetClusterResponses];
 
 export type ListCamerasData = {
     body?: never;

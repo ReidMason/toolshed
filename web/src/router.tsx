@@ -5,6 +5,8 @@ import { tools } from "@/lib/tools";
 import { Home } from "@/pages/Home";
 import { NotFound } from "@/pages/NotFound";
 import { ImportPage } from "@/tools/camera-ingester/ImportPage";
+import { manifest as cullingManifest } from "@/tools/culling/manifest";
+import { ClusterPage } from "@/tools/culling/ClusterPage";
 import { BundlePage } from "@/tools/files/BundlePage";
 import { manifest as snippetsManifest } from "@/tools/snippets/manifest";
 import { NewSnippet } from "@/tools/snippets/NewSnippet";
@@ -12,16 +14,18 @@ import { SnippetPage } from "@/tools/snippets/SnippetPage";
 
 const rootRoute = createRootRoute({ component: AppShell, notFoundComponent: NotFound });
 const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: Home });
-const toolRoutes = tools.filter((tool) => tool.id !== snippetsManifest.id).map((tool) =>
+const toolRoutes = tools.filter((tool) => tool.id !== snippetsManifest.id && tool.id !== cullingManifest.id).map((tool) =>
   createRoute({ getParentRoute: () => rootRoute, path: tool.route, component: tool.component }),
 );
+const cullingRoute = createRoute({ getParentRoute: () => rootRoute, path: "/culling", component: cullingManifest.component });
 const snippetsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/snippets", component: snippetsManifest.component });
 const bundleRoute = createRoute({ getParentRoute: () => rootRoute, path: "/files/$id", component: BundlePage });
 const importRoute = createRoute({ getParentRoute: () => rootRoute, path: "/camera-ingester/$id", component: ImportPage });
+const clusterRoute = createRoute({ getParentRoute: () => rootRoute, path: "/culling/$id", component: ClusterPage });
 const newSnippetRoute = createRoute({ getParentRoute: () => rootRoute, path: "/snippets/new", component: NewSnippet });
 const snippetRoute = createRoute({ getParentRoute: () => rootRoute, path: "/snippets/$id", component: SnippetPage });
 
-export const router = createRouter({ routeTree: rootRoute.addChildren([homeRoute, ...toolRoutes, bundleRoute, importRoute, snippetsRoute, newSnippetRoute, snippetRoute]) });
+export const router = createRouter({ routeTree: rootRoute.addChildren([homeRoute, ...toolRoutes, bundleRoute, importRoute, cullingRoute, clusterRoute, snippetsRoute, newSnippetRoute, snippetRoute]) });
 
 declare module "@tanstack/react-router" {
   interface Register {
