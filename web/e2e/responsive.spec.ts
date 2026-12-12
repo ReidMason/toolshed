@@ -272,6 +272,64 @@ for (const width of widths) {
       await expect(page.getByRole("button", { name: /^Un-pick / })).toHaveCount(0);
     });
 
+    test("Review mode moves between Bursts by button, key and swipe and keeps Picks", async ({ page }) => {
+      const swipe = async (from: number, to: number) => {
+        const box = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
+        const y = box.y + 5;
+        await page.mouse.move(from, y);
+        await page.mouse.down();
+        await page.mouse.move(to, y, { steps: 5 });
+        await page.mouse.up();
+      };
+      await page.goto("/culling");
+      await page.getByRole("button", { name: "Scan" }).click();
+      await expect(page.getByRole("status")).toContainText("Scan complete");
+      await page.goto("/culling/review/1");
+      await expect(page.getByText(/^Burst 1 of \d+$/)).toBeVisible();
+      await expect(page.getByRole("button", { name: "Previous" })).toBeDisabled();
+      await expectFits(page);
+
+      await page.getByRole("button", { name: /^Pick / }).first().click();
+      await expect(page.getByRole("button", { name: /^Un-pick / })).toHaveCount(1);
+
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(page).toHaveURL(/\/culling\/review\/2$/);
+      await expect(page.getByText(/^Burst 2 of \d+$/)).toBeVisible();
+      await page.keyboard.press("ArrowRight");
+      await expect(page).toHaveURL(/\/culling\/review\/3$/);
+      await page.keyboard.press("ArrowLeft");
+      await expect(page).toHaveURL(/\/culling\/review\/2$/);
+      await swipe(300, 60);
+      await expect(page).toHaveURL(/\/culling\/review\/3$/);
+      await swipe(60, 300);
+      await expect(page).toHaveURL(/\/culling\/review\/2$/);
+
+      await page.getByRole("button", { name: "Previous" }).click();
+      await expect(page).toHaveURL(/\/culling\/review\/1$/);
+      await expect(page.getByRole("button", { name: /^Un-pick / })).toHaveCount(1);
+
+      await page.getByRole("link", { name: /^Open / }).first().click();
+      const openPhoto = page.getByRole("heading", { level: 1 });
+      const first = await openPhoto.textContent();
+      await swipe(300, 60);
+      await expect(openPhoto).not.toHaveText(first!);
+      await swipe(60, 300);
+      await expect(openPhoto).toHaveText(first!);
+      await expectFits(page);
+
+      await page.goto("/culling/review/1");
+      await page.getByRole("button", { name: /^Un-pick / }).click();
+      await expect(page.getByRole("button", { name: /^Un-pick / })).toHaveCount(0);
+    });
+
+    test("an out-of-range Burst number returns to the overview", async ({ page }) => {
+      await page.goto("/culling");
+      await page.getByRole("button", { name: "Scan" }).click();
+      await expect(page.getByRole("status")).toContainText("Scan complete");
+      await page.goto("/culling/review/999");
+      await expect(page).toHaveURL(/\/culling$/);
+    });
+
     test("new bundle dialog fits", async ({ page }) => {
       await page.goto("/files");
       await page.getByRole("button", { name: "New Bundle" }).click();
