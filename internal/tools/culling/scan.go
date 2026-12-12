@@ -3,7 +3,9 @@ package culling
 import (
 	"context"
 	"fmt"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -102,6 +104,14 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 			if err := t.unpickIfCopyMissing(ctx, old); err != nil {
 				return ScanResult{}, err
 			}
+			if len(old.Signature) == 0 {
+				if sig := t.signCached(old); len(sig) > 0 {
+					old.Signature = sig
+					if err := t.repo.Save(ctx, old); err != nil {
+						return ScanResult{}, err
+					}
+				}
+			}
 			res.Unchanged++
 			continue
 		}
@@ -111,11 +121,11 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 			continue
 		}
 		p.CapturedAt = captured
+		p.Signature = t.sign(ctx, p)
 		if err := t.repo.Save(ctx, p); err != nil {
 			return ScanResult{}, err
 		}
 		present[p.Path] = true
-		_, _ = t.ensurePreviews(ctx, p)
 		if exists {
 			res.Changed++
 		} else {
@@ -135,6 +145,36 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 	t.dropPreviews(vanished)
 	res.Removed = len(vanished)
 	return res, nil
+}
+
+// sign returns p's similarity signature from its cached preview, or nil when it cannot be computed.
+func (t Tool) sign(ctx context.Context, p Photo) []byte {
+	dir, err := t.ensurePreviews(ctx, p)
+	if err != nil {
+		return nil
+	}
+	return t.signFrom(dir)
+}
+
+// signCached signs p only from an already cached preview, so rescans never reopen unchanged files.
+func (t Tool) signCached(p Photo) []byte {
+	dir, ok := t.cachedPreviews(p)
+	if !ok {
+		return nil
+	}
+	return t.signFrom(dir)
+}
+
+func (t Tool) signFrom(dir string) []byte {
+	data, err := os.ReadFile(filepath.Join(dir, previewFile))
+	if err != nil {
+		return nil
+	}
+	sig, err := t.signer.Signature(data)
+	if err != nil {
+		return nil
+	}
+	return sig
 }
 
 // unpickIfCopyMissing clears a Pick whose copy left Selected, keeping Reviewed.

@@ -1056,7 +1056,14 @@ components:
             photos:
               type: array
               items:
-                $ref: "#/components/schemas/ClusterPhoto"
+                allOf:
+                  - $ref: "#/components/schemas/ClusterPhoto"
+                  - type: object
+                    required: [burst]
+                    properties:
+                      burst:
+                        type: integer
+                        description: Zero-based index of the Burst within the Cluster, for drawing dividers
     UnreadableFile:
       type: object
       required: [path, error]

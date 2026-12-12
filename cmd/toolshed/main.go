@@ -111,7 +111,11 @@ func run() error {
 
 	tools := server.DefaultTools(repo, store, snippetRepo, importRepo, mediaDir)
 	if cfg.DataDir != "" {
-		var cullingOpts []culling.Option
+		cullingOpts := []culling.Option{
+			culling.WithBurstGap(cfg.BurstGap),
+			culling.WithMergeWindow(cfg.MergeWindow),
+			culling.WithSimilarityCutoff(cfg.SimilarityCutoff),
+		}
 		if photoRepo != nil {
 			cullingOpts = append(cullingOpts, culling.WithRepository(photoRepo))
 		}

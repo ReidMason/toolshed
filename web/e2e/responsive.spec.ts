@@ -237,6 +237,21 @@ for (const width of widths) {
       await expectFits(page);
     });
 
+    test("a merged Cluster shows Burst dividers only when toggled on", async ({ page }) => {
+      await page.goto("/culling");
+      await page.getByRole("button", { name: "Scan" }).click();
+      await expect(page.getByRole("status")).toContainText("Scan complete");
+      await page.getByRole("link", { name: /3 Photos/ }).click();
+      const toggle = page.getByRole("button", { name: "Burst dividers" });
+      await expect(toggle).toHaveAttribute("aria-pressed", "false");
+      await expect(page.getByText("Burst 2")).toBeHidden();
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByText("Burst 1", { exact: true })).toBeVisible();
+      await expect(page.getByText("Burst 2", { exact: true })).toBeVisible();
+      await expectFits(page);
+    });
+
     test("new bundle dialog fits", async ({ page }) => {
       await page.goto("/files");
       await page.getByRole("button", { name: "New Bundle" }).click();
