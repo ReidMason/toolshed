@@ -154,32 +154,28 @@ func (r *MemoryRepository) Get(_ context.Context, id string) (Import, error) {
 
 func (r *MemoryRepository) RecordMedia(_ context.Context, id string, m Media) error {
 	return r.update(id, func(imp *Import) {
-		if i := slices.IndexFunc(imp.Media, func(e Media) bool { return e.Path == m.Path }); i >= 0 {
-			imp.Media[i] = m
-			return
-		}
-		imp.Media = append(imp.Media, m)
+		imp.Media = upsertByPath(imp.Media, m, func(e Media) string { return e.Path })
 	})
 }
 
 func (r *MemoryRepository) RecordIgnored(_ context.Context, id string, f IgnoredFile) error {
 	return r.update(id, func(imp *Import) {
-		if i := slices.IndexFunc(imp.Ignored, func(e IgnoredFile) bool { return e.Path == f.Path }); i >= 0 {
-			imp.Ignored[i] = f
-			return
-		}
-		imp.Ignored = append(imp.Ignored, f)
+		imp.Ignored = upsertByPath(imp.Ignored, f, func(e IgnoredFile) string { return e.Path })
 	})
 }
 
 func (r *MemoryRepository) RecordSkipped(_ context.Context, id string, f SkippedFile) error {
 	return r.update(id, func(imp *Import) {
-		if i := slices.IndexFunc(imp.Skipped, func(e SkippedFile) bool { return e.Path == f.Path }); i >= 0 {
-			imp.Skipped[i] = f
-			return
-		}
-		imp.Skipped = append(imp.Skipped, f)
+		imp.Skipped = upsertByPath(imp.Skipped, f, func(e SkippedFile) string { return e.Path })
 	})
+}
+
+func upsertByPath[T any](items []T, item T, path func(T) string) []T {
+	if i := slices.IndexFunc(items, func(e T) bool { return path(e) == path(item) }); i >= 0 {
+		items[i] = item
+		return items
+	}
+	return append(items, item)
 }
 
 func (r *MemoryRepository) Complete(_ context.Context, id string) error {
