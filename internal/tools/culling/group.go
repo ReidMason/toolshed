@@ -8,10 +8,14 @@ import (
 
 // Photo is one shot: a RAW or lone JPEG, plus a same-named JPEG companion when present.
 type Photo struct {
-	Path       string // relative to Incoming; identifies the Photo
-	Companion  string // same-named JPEG alongside a RAW, else empty
-	Size       int64
-	ModTime    time.Time
+	Path      string // relative to Incoming; identifies the Photo
+	Companion string // same-named JPEG alongside a RAW, else empty
+	Size      int64
+	ModTime   time.Time
+	// CompanionModTime is the Companion's mtime, kept so a Pick can preserve it.
+	CompanionModTime time.Time
+	// Picks are the paths of this Photo's copies in Selected; empty when not picked.
+	Picks      []string
 	CapturedAt time.Time
 	Picked     bool // a copy of this Photo is in Selected
 	Reviewed   bool // the user marked its Cluster Done

@@ -182,6 +182,7 @@ export type ClusterList = {
 };
 
 export type ClusterPhoto = {
+    picked: boolean;
     /**
      * Path of the RAW (or lone JPEG), relative to Incoming
      */
@@ -359,6 +360,59 @@ export type MarkClusterDoneResponses = {
 };
 
 export type MarkClusterDoneResponse = MarkClusterDoneResponses[keyof MarkClusterDoneResponses];
+
+export type UnpickPhotoData = {
+    body?: never;
+    path?: never;
+    query: {
+        path: string;
+    };
+    url: '/api/culling/picks';
+};
+
+export type UnpickPhotoErrors = {
+    /**
+     * No such Photo
+     */
+    404: unknown;
+};
+
+export type UnpickPhotoResponses = {
+    /**
+     * The Photo, now not picked
+     */
+    200: ClusterPhoto;
+};
+
+export type UnpickPhotoResponse = UnpickPhotoResponses[keyof UnpickPhotoResponses];
+
+export type PickPhotoData = {
+    body: {
+        /**
+         * Path of the Photo, relative to Incoming
+         */
+        path: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/culling/picks';
+};
+
+export type PickPhotoErrors = {
+    /**
+     * No such Photo
+     */
+    404: unknown;
+};
+
+export type PickPhotoResponses = {
+    /**
+     * The Photo, now picked
+     */
+    200: ClusterPhoto;
+};
+
+export type PickPhotoResponse = PickPhotoResponses[keyof PickPhotoResponses];
 
 export type ListCamerasData = {
     body?: never;
