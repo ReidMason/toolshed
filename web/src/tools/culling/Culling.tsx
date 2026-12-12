@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ScanSearch } from "lucide-react";
+import { Play, ScanSearch } from "lucide-react";
 
 import { listBursts, scanIncoming } from "@/api/sdk.gen";
 import { PhotoImage } from "@/tools/culling/PhotoImage";
+import { firstUnreviewedNumber } from "@/tools/culling/lib/firstUnreviewed";
 import { burstsKey } from "@/tools/culling/lib/queryKeys";
 import { scanSummary } from "@/tools/culling/lib/scanSummary";
 
@@ -70,35 +71,45 @@ function BurstList() {
     );
   }
   return (
-    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      {data.map((burst) => (
-        <li key={burst.number} className="min-w-0">
-          <Link
-            to="/culling/review/$number"
-            params={{ number: String(burst.number) }}
-            className="flex min-h-11 min-w-0 flex-col overflow-hidden rounded-lg border border-slate-800 hover:bg-slate-900"
-          >
-            <PhotoImage kind="thumbnail" path={burst.coverPhoto} className="aspect-[3/2] w-full" />
-            <span className="flex min-w-0 flex-col gap-1 p-3">
-              <span className="flex min-w-0 items-baseline justify-between gap-2">
-                <span className="min-w-0 truncate font-medium">Burst {burst.number}</span>
-                <span className="shrink-0 text-sm tabular-nums text-slate-400">
-                  {burst.photoCount} {burst.photoCount === 1 ? "Photo" : "Photos"}
+    <div className="flex min-w-0 flex-col gap-4">
+      <Link
+        to="/culling/review/$number"
+        params={{ number: String(firstUnreviewedNumber(data)) }}
+        className="inline-flex min-h-11 w-fit items-center gap-1.5 rounded-md bg-emerald-600 px-4 font-medium text-white hover:bg-emerald-500"
+      >
+        <Play className="h-4 w-4" aria-hidden />
+        Review
+      </Link>
+      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {data.map((burst) => (
+          <li key={burst.number} className="min-w-0">
+            <Link
+              to="/culling/review/$number"
+              params={{ number: String(burst.number) }}
+              className="flex min-h-11 min-w-0 flex-col overflow-hidden rounded-lg border border-slate-800 hover:bg-slate-900"
+            >
+              <PhotoImage kind="thumbnail" path={burst.coverPhoto} className="aspect-[3/2] w-full" />
+              <span className="flex min-w-0 flex-col gap-1 p-3">
+                <span className="flex min-w-0 items-baseline justify-between gap-2">
+                  <span className="min-w-0 truncate font-medium">Burst {burst.number}</span>
+                  <span className="shrink-0 text-sm tabular-nums text-slate-400">
+                    {burst.photoCount} {burst.photoCount === 1 ? "Photo" : "Photos"}
+                  </span>
+                </span>
+                <span className="flex min-w-0 items-baseline justify-between gap-2 text-sm">
+                  <time dateTime={burst.startedAt} className="min-w-0 truncate text-slate-500">
+                    {new Date(burst.startedAt).toLocaleString()}
+                  </time>
+                  <span className={`shrink-0 ${burst.reviewed ? "text-emerald-400" : "text-slate-400"}`}>
+                    {burst.reviewed ? "Reviewed" : "Unreviewed"}
+                  </span>
                 </span>
               </span>
-              <span className="flex min-w-0 items-baseline justify-between gap-2 text-sm">
-                <time dateTime={burst.startedAt} className="min-w-0 truncate text-slate-500">
-                  {new Date(burst.startedAt).toLocaleString()}
-                </time>
-                <span className={`shrink-0 ${burst.reviewed ? "text-emerald-400" : "text-slate-400"}`}>
-                  {burst.reviewed ? "Reviewed" : "Unreviewed"}
-                </span>
-              </span>
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

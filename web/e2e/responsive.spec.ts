@@ -272,6 +272,46 @@ for (const width of widths) {
       await expect(page.getByRole("button", { name: /^Un-pick / })).toHaveCount(0);
     });
 
+    test("Review starts at the first unreviewed Burst and Mark reviewed updates the status", async ({
+      page,
+      request,
+    }) => {
+      await page.goto("/culling");
+      await page.getByRole("button", { name: "Scan" }).click();
+      await expect(page.getByRole("status")).toContainText("Scan complete");
+      const listed = async () =>
+        (
+          (await (await request.get("/api/culling/bursts")).json()) as {
+            bursts: { number: number; reviewed: boolean }[];
+          }
+        ).bursts;
+      const target = (await listed()).find((b) => !b.reviewed);
+      test.skip(!target, "every Burst already reviewed by an earlier run");
+
+      const review = page.getByRole("link", { name: "Review", exact: true });
+      await expect(review).toBeVisible();
+      expect((await review.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      await expectFits(page);
+      await review.click();
+      await expect(page).toHaveURL(
+        new RegExp(`/culling/review/${target!.number}$`),
+      );
+      await expect(page.getByText(/· Unreviewed/)).toBeVisible();
+
+      const mark = page.getByRole("button", { name: "Mark reviewed" });
+      expect((await mark.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      await mark.click();
+      await expect(page.getByText(/· Reviewed/)).toBeVisible();
+      await expectFits(page);
+
+      await page.getByRole("link", { name: "Back to Bursts" }).click();
+      await expect(
+        page.getByRole("link", {
+          name: new RegExp(`Burst ${target!.number}\\b.*Reviewed`),
+        }),
+      ).toBeVisible();
+    });
+
     test("new bundle dialog fits", async ({ page }) => {
       await page.goto("/files");
       await page.getByRole("button", { name: "New Bundle" }).click();

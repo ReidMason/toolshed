@@ -1,13 +1,38 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 
-import { getBurst } from "@/api/sdk.gen";
+import { getBurst, markBurstReviewed } from "@/api/sdk.gen";
 import { textLinkClass } from "@/lib/classes";
 import { NotFound } from "@/pages/NotFound";
 import { PhotoImage } from "@/tools/culling/PhotoImage";
 import { PickButton } from "@/tools/culling/PickButton";
 import { photoImageUrl } from "@/tools/culling/lib/photoImageUrl";
 import { burstsKey } from "@/tools/culling/lib/queryKeys";
+
+function MarkReviewedButton({ number }: { number: number }) {
+  const queryClient = useQueryClient();
+  const mark = useMutation({
+    mutationFn: () => markBurstReviewed({ path: { number }, throwOnError: true }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: burstsKey }),
+  });
+  return (
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        disabled={mark.isPending}
+        onClick={() => mark.mutate()}
+        className="inline-flex min-h-11 items-center rounded-md border border-slate-600 px-4 font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-60"
+      >
+        Mark reviewed
+      </button>
+      {mark.error && (
+        <span role="alert" className="text-sm text-red-400">
+          Failed
+        </span>
+      )}
+    </div>
+  );
+}
 
 export function BurstPage() {
   const { number } = useParams({ from: "/culling/review/$number" });
@@ -70,6 +95,7 @@ export function BurstPage() {
       <p className="text-sm text-slate-400">
         {data.photoCount} {data.photoCount === 1 ? "Photo" : "Photos"} · {data.reviewed ? "Reviewed" : "Unreviewed"}
       </p>
+      <MarkReviewedButton number={data.number} />
       <ul className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {data.photos.map((photo) => (
           <li key={photo.path} className="relative min-w-0 overflow-hidden rounded-lg border border-slate-800">
