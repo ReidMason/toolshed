@@ -14,6 +14,7 @@ import (
 	"github.com/ReidMason/toolshed/internal/server"
 	"github.com/ReidMason/toolshed/internal/tools/cameraingester"
 	ingesterpg "github.com/ReidMason/toolshed/internal/tools/cameraingester/postgres"
+	"github.com/ReidMason/toolshed/internal/tools/culling"
 	"github.com/ReidMason/toolshed/internal/tools/files"
 	"github.com/ReidMason/toolshed/internal/tools/files/postgres"
 	"github.com/ReidMason/toolshed/internal/tools/snippets"
@@ -99,11 +100,22 @@ func run() error {
 		logger.Warn("MEDIA_DIR not set, Media is kept in memory and lost on restart")
 	}
 
+	tools := server.DefaultTools(repo, store, snippetRepo, importRepo, mediaDir)
+	if cfg.DataDir != "" {
+		cullingTool, err := culling.New(cfg.DataDir)
+		if err != nil {
+			return err
+		}
+		tools = append(tools, cullingTool)
+	} else {
+		logger.Warn("DATA_DIR not set, the Culling Tool is not offered")
+	}
+
 	handler, cleanup, err := server.New(ctx, server.Config{
 		Logger:  logger,
 		Assets:  web.Assets(),
 		Version: version,
-		Tools:   server.DefaultTools(repo, store, snippetRepo, importRepo, mediaDir),
+		Tools:   tools,
 	})
 	if err != nil {
 		return err

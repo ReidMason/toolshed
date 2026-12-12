@@ -307,3 +307,12 @@ test.describe("at md and above", () => {
     await expect(page.getByRole("button", { name: "Open menu" })).toBeHidden();
   });
 });
+
+test("culling is offered in navigation and on the home page when the data directory is set", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height });
+  await page.goto("/");
+  await expect(nav(page).getByRole("link", { name: "Culling" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: /Culling/ })).toBeVisible();
+  await page.goto("/culling");
+  await expect(page.getByText("No Clusters yet")).toBeVisible();
+});
