@@ -21,7 +21,12 @@ const cullingRoute = createRoute({ getParentRoute: () => rootRoute, path: "/cull
 const snippetsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/snippets", component: snippetsManifest.component });
 const bundleRoute = createRoute({ getParentRoute: () => rootRoute, path: "/files/$id", component: BundlePage });
 const importRoute = createRoute({ getParentRoute: () => rootRoute, path: "/camera-ingester/$id", component: ImportPage });
-const clusterRoute = createRoute({ getParentRoute: () => rootRoute, path: "/culling/$id", component: ClusterPage });
+const clusterRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/culling/$id",
+  component: ClusterPage,
+  validateSearch: (search: Record<string, unknown>): { photo?: string } => (typeof search.photo === "string" ? { photo: search.photo } : {}),
+});
 const newSnippetRoute = createRoute({ getParentRoute: () => rootRoute, path: "/snippets/new", component: NewSnippet });
 const snippetRoute = createRoute({ getParentRoute: () => rootRoute, path: "/snippets/$id", component: SnippetPage });
 

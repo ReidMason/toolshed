@@ -115,6 +115,7 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 			return ScanResult{}, err
 		}
 		present[p.Path] = true
+		_, _ = t.ensurePreviews(ctx, p)
 		if exists {
 			res.Changed++
 		} else {
@@ -131,6 +132,7 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 	if err := t.repo.Delete(ctx, vanished); err != nil {
 		return ScanResult{}, err
 	}
+	t.dropPreviews(vanished)
 	res.Removed = len(vanished)
 	return res, nil
 }

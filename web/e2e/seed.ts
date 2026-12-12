@@ -47,6 +47,11 @@ export async function seedWorstCaseData(
   };
 }
 
+const previewJpeg = Buffer.from(
+  "/9j/2wCEAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDIBCQkJDAsMGA0NGDIhHCEyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMv/AABEIABAAGAMBIgACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/APNrbROny1sW2idPlrrrbROnyVsW2idPkrpr5p5nnZXnO2pyNtonT5atf2J/sV3ltonT5Kt/2J/s15c8013PvcNnP7tan//Z",
+  "base64",
+);
+
 function tiffCaptured(stamp: string): Buffer {
   const value = Buffer.from(`${stamp}\0`);
   const buf = Buffer.alloc(44 + value.length);
@@ -64,7 +69,7 @@ function tiffCaptured(stamp: string): Buffer {
   buf.writeUInt32LE(value.length, 32);
   buf.writeUInt32LE(44, 36);
   value.copy(buf, 44);
-  return buf;
+  return Buffer.concat([buf, previewJpeg]);
 }
 
 export async function seedCullingPhotos(request: APIRequestContext): Promise<{ clusterId: string }> {

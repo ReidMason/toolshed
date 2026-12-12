@@ -226,6 +226,14 @@ for (const width of widths) {
       await page.getByRole("link", { name: /2 Photos/ }).click();
       await expect(page.getByRole("heading", { level: 1, name: "2 Photos" })).toBeVisible();
       await expect(page.getByText("+ JPEG")).toBeVisible();
+      const thumbnail = page.getByRole("img").first();
+      await expect(thumbnail).toBeVisible();
+      await expect.poll(() => thumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+      await expectFits(page);
+      await thumbnail.click();
+      const preview = page.getByRole("img").first();
+      await expect(page.getByRole("link", { name: "Next" })).toBeVisible();
+      await expect.poll(() => preview.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
       await expectFits(page);
     });
 
