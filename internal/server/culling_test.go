@@ -159,19 +159,7 @@ func cullingServerWithRepo(t *testing.T, vol *fakeVolume, repo culling.Repositor
 
 func scan(t *testing.T, srv *httptest.Server) scanResult {
 	t.Helper()
-	resp, err := srv.Client().Post(srv.URL+"/api/culling/scan", "application/json", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("scan status = %d", resp.StatusCode)
-	}
-	var out scanResult
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		t.Fatal(err)
-	}
-	return out
+	return postJSON[scanResult](t, srv, "/api/culling/scan", http.StatusOK)
 }
 
 func clusters(t *testing.T, srv *httptest.Server) []clusterSummary {

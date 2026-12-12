@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -48,4 +49,21 @@ func get(t *testing.T, srv *httptest.Server, path string, headers ...string) (*h
 		t.Fatal(err)
 	}
 	return resp, string(body)
+}
+
+func postJSON[T any](t *testing.T, srv *httptest.Server, path string, wantStatus int) T {
+	t.Helper()
+	resp, err := srv.Client().Post(srv.URL+path, "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != wantStatus {
+		t.Fatalf("POST %s status = %d, want %d", path, resp.StatusCode, wantStatus)
+	}
+	var out T
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

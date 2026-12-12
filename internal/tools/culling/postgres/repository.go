@@ -130,9 +130,9 @@ func (r *Repository) Save(ctx context.Context, p culling.Photo) error {
 	_, err := r.pool.Exec(ctx, `INSERT INTO culling_photos (`+columns+`)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 ON CONFLICT (path) DO UPDATE SET
-  companion = EXCLUDED.companion, size = EXCLUDED.size, mod_time = EXCLUDED.mod_time,
-  companion_mod_time = EXCLUDED.companion_mod_time, companion_size = EXCLUDED.companion_size, captured_at = EXCLUDED.captured_at, signature = EXCLUDED.signature,
-  picks = EXCLUDED.picks, picked = EXCLUDED.picked, reviewed = EXCLUDED.reviewed`,
+companion = EXCLUDED.companion, size = EXCLUDED.size, mod_time = EXCLUDED.mod_time,
+companion_mod_time = EXCLUDED.companion_mod_time, companion_size = EXCLUDED.companion_size, captured_at = EXCLUDED.captured_at, signature = EXCLUDED.signature,
+picks = EXCLUDED.picks, picked = EXCLUDED.picked, reviewed = EXCLUDED.reviewed`,
 		p.Path, p.Companion, p.Size, p.ModTime, nullable(p.CompanionModTime), p.CompanionSize, nullable(p.CapturedAt), p.Signature, picks, p.Picked, p.Reviewed)
 	return err
 }
