@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { APIRequestContext } from "@playwright/test";
 
 const longName = "an-extremely-long-name-".repeat(12);
@@ -15,8 +16,26 @@ export async function createSnippet(request: APIRequestContext, name: string, co
   return ((await response.json()) as { id: string }).id;
 }
 
-export async function seedWorstCaseData(request: APIRequestContext): Promise<{ bundleId: string; snippetId: string }> {
+async function putMedia(request: APIRequestContext, id: string, path: string, content: string) {
+  const data = Buffer.from(content);
+  const headers = { "X-Content-SHA256": createHash("sha256").update(data).digest("hex") };
+  await request.put(`/api/camera-ingester/imports/${id}/media`, { params: { path }, headers, data });
+}
+
+async function createImport(request: APIRequestContext, path = "DCIM/100MSDCF/DSC00001.ARW"): Promise<string> {
+  const started = await request.post("/api/camera-ingester/imports", { data: { cardSize: 0 } });
+  const { id } = (await started.json()) as { id: string };
+  await putMedia(request, id, path, "raw");
+  await putMedia(request, id, "MISC/notes.txt", "x");
+  await request.post(`/api/camera-ingester/imports/${id}/complete`);
+  return id;
+}
+
+export async function seedWorstCaseData(
+  request: APIRequestContext,
+): Promise<{ bundleId: string; snippetId: string; importId: string }> {
   return {
+    importId: await createImport(request, `${"deeply/nested/directory/".repeat(8)}${"very-long-file-name-".repeat(6)}.ARW`),
     bundleId: await createBundle(request, `${longName}bundle`, longPath),
     snippetId: await createSnippet(
       request,

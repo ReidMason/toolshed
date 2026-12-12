@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateBundleData, CreateBundleErrors, CreateBundleResponses, CreateSnippetData, CreateSnippetErrors, CreateSnippetResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DeleteSnippetData, DeleteSnippetErrors, DeleteSnippetResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, GetSnippetData, GetSnippetErrors, GetSnippetRawData, GetSnippetRawErrors, GetSnippetRawResponses, GetSnippetResponses, ListBundlesData, ListBundlesResponses, ListSnippetsData, ListSnippetsResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses, RenameSnippetData, RenameSnippetErrors, RenameSnippetResponses } from './types.gen';
+import type { CheckMediaData, CheckMediaErrors, CheckMediaResponses, CompleteImportData, CompleteImportErrors, CompleteImportResponses, CreateBundleData, CreateBundleErrors, CreateBundleResponses, CreateCameraData, CreateCameraErrors, CreateCameraResponses, CreateSnippetData, CreateSnippetErrors, CreateSnippetResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DeleteImportData, DeleteImportErrors, DeleteImportResponses, DeleteSnippetData, DeleteSnippetErrors, DeleteSnippetResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, GetImportData, GetImportErrors, GetImportResponses, GetMediaOffsetData, GetMediaOffsetErrors, GetMediaOffsetResponses, GetSnippetData, GetSnippetErrors, GetSnippetRawData, GetSnippetRawErrors, GetSnippetRawResponses, GetSnippetResponses, IdentifyCameraData, IdentifyCameraResponses, ListBundlesData, ListBundlesResponses, ListCamerasData, ListCamerasResponses, ListImportsData, ListImportsResponses, ListSnippetsData, ListSnippetsResponses, ListVerifiedMediaData, ListVerifiedMediaErrors, ListVerifiedMediaResponses, RelabelImportData, RelabelImportErrors, RelabelImportResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses, RenameCameraData, RenameCameraErrors, RenameCameraResponses, RenameImportData, RenameImportErrors, RenameImportResponses, RenameSnippetData, RenameSnippetErrors, RenameSnippetResponses, StartImportData, StartImportErrors, StartImportResponses, UploadMediaData, UploadMediaErrors, UploadMediaResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -22,6 +22,146 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
  * Liveness and build version
  */
 export const getHealth = <ThrowOnError extends boolean = false>(options?: Options<GetHealthData, ThrowOnError>): RequestResult<GetHealthResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetHealthResponses, unknown, ThrowOnError>({ url: '/api/health', ...options });
+
+/**
+ * List Cameras in creation order
+ */
+export const listCameras = <ThrowOnError extends boolean = false>(options?: Options<ListCamerasData, ThrowOnError>): RequestResult<ListCamerasResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListCamerasResponses, unknown, ThrowOnError>({ url: '/api/camera-ingester/cameras', ...options });
+
+/**
+ * Create a Camera
+ */
+export const createCamera = <ThrowOnError extends boolean = false>(options: Options<CreateCameraData, ThrowOnError>): RequestResult<CreateCameraResponses, CreateCameraErrors, ThrowOnError> => (options.client ?? client).post<CreateCameraResponses, CreateCameraErrors, ThrowOnError>({
+    url: '/api/camera-ingester/cameras',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Find the Camera a card belongs to, by the EXIF serial in a photo's leading bytes, else by card layout signature
+ */
+export const identifyCamera = <ThrowOnError extends boolean = false>(options?: Options<IdentifyCameraData, ThrowOnError>): RequestResult<IdentifyCameraResponses, unknown, ThrowOnError> => (options?.client ?? client).post<IdentifyCameraResponses, unknown, ThrowOnError>({
+    bodySerializer: null,
+    url: '/api/camera-ingester/cameras/identify',
+    ...options,
+    headers: {
+        'Content-Type': 'application/octet-stream',
+        ...options?.headers
+    }
+});
+
+/**
+ * Rename a Camera
+ */
+export const renameCamera = <ThrowOnError extends boolean = false>(options: Options<RenameCameraData, ThrowOnError>): RequestResult<RenameCameraResponses, RenameCameraErrors, ThrowOnError> => (options.client ?? client).patch<RenameCameraResponses, RenameCameraErrors, ThrowOnError>({
+    url: '/api/camera-ingester/cameras/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List Imports, newest first
+ */
+export const listImports = <ThrowOnError extends boolean = false>(options?: Options<ListImportsData, ThrowOnError>): RequestResult<ListImportsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListImportsResponses, unknown, ThrowOnError>({ url: '/api/camera-ingester/imports', ...options });
+
+/**
+ * Start an Import; Media is then uploaded into it
+ */
+export const startImport = <ThrowOnError extends boolean = false>(options?: Options<StartImportData, ThrowOnError>): RequestResult<StartImportResponses, StartImportErrors, ThrowOnError> => (options?.client ?? client).post<StartImportResponses, StartImportErrors, ThrowOnError>({
+    url: '/api/camera-ingester/imports',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options?.headers
+    }
+});
+
+/**
+ * Delete an Import and its stored Media; deleting an incomplete Import abandons it
+ */
+export const deleteImport = <ThrowOnError extends boolean = false>(options: Options<DeleteImportData, ThrowOnError>): RequestResult<DeleteImportResponses, DeleteImportErrors, ThrowOnError> => (options.client ?? client).delete<DeleteImportResponses, DeleteImportErrors, ThrowOnError>({ url: '/api/camera-ingester/imports/{id}', ...options });
+
+/**
+ * Get an Import with counts by type, size and status
+ */
+export const getImport = <ThrowOnError extends boolean = false>(options: Options<GetImportData, ThrowOnError>): RequestResult<GetImportResponses, GetImportErrors, ThrowOnError> => (options.client ?? client).get<GetImportResponses, GetImportErrors, ThrowOnError>({ url: '/api/camera-ingester/imports/{id}', ...options });
+
+/**
+ * Rename an Import; its stored Media is unchanged
+ */
+export const renameImport = <ThrowOnError extends boolean = false>(options: Options<RenameImportData, ThrowOnError>): RequestResult<RenameImportResponses, RenameImportErrors, ThrowOnError> => (options.client ?? client).patch<RenameImportResponses, RenameImportErrors, ThrowOnError>({
+    url: '/api/camera-ingester/imports/{id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Relabel a complete Import's Camera; its Media moves under the new Camera
+ */
+export const relabelImport = <ThrowOnError extends boolean = false>(options: Options<RelabelImportData, ThrowOnError>): RequestResult<RelabelImportResponses, RelabelImportErrors, ThrowOnError> => (options.client ?? client).put<RelabelImportResponses, RelabelImportErrors, ThrowOnError>({
+    url: '/api/camera-ingester/imports/{id}/camera',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List the Import's verified Media, so a resumed Import can skip them
+ */
+export const listVerifiedMedia = <ThrowOnError extends boolean = false>(options: Options<ListVerifiedMediaData, ThrowOnError>): RequestResult<ListVerifiedMediaResponses, ListVerifiedMediaErrors, ThrowOnError> => (options.client ?? client).get<ListVerifiedMediaResponses, ListVerifiedMediaErrors, ThrowOnError>({ url: '/api/camera-ingester/imports/{id}/media', ...options });
+
+/**
+ * Upload one card file, whole or as sequential chunks; unsupported, thumbnail and proxy files are ignored, not stored
+ */
+export const uploadMedia = <ThrowOnError extends boolean = false>(options: Options<UploadMediaData, ThrowOnError>): RequestResult<UploadMediaResponses, UploadMediaErrors, ThrowOnError> => (options.client ?? client).put<UploadMediaResponses, UploadMediaErrors, ThrowOnError>({
+    bodySerializer: null,
+    url: '/api/camera-ingester/imports/{id}/media',
+    ...options,
+    headers: {
+        'Content-Type': 'application/octet-stream',
+        ...options.headers
+    }
+});
+
+/**
+ * Get how many bytes of a file the server has received, to resume a chunked upload
+ */
+export const getMediaOffset = <ThrowOnError extends boolean = false>(options: Options<GetMediaOffsetData, ThrowOnError>): RequestResult<GetMediaOffsetResponses, GetMediaOffsetErrors, ThrowOnError> => (options.client ?? client).get<GetMediaOffsetResponses, GetMediaOffsetErrors, ThrowOnError>({ url: '/api/camera-ingester/imports/{id}/media/offset', ...options });
+
+/**
+ * Ask whether a card file is already stored. A name, size and modified time match answers hash-needed until the content hash is sent; a hash match records the file as skipped on the Import
+ */
+export const checkMedia = <ThrowOnError extends boolean = false>(options: Options<CheckMediaData, ThrowOnError>): RequestResult<CheckMediaResponses, CheckMediaErrors, ThrowOnError> => (options.client ?? client).post<CheckMediaResponses, CheckMediaErrors, ThrowOnError>({
+    url: '/api/camera-ingester/imports/{id}/media/check',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Mark an Import complete; only allowed when all Media is verified and covers the card
+ */
+export const completeImport = <ThrowOnError extends boolean = false>(options: Options<CompleteImportData, ThrowOnError>): RequestResult<CompleteImportResponses, CompleteImportErrors, ThrowOnError> => (options.client ?? client).post<CompleteImportResponses, CompleteImportErrors, ThrowOnError>({
+    url: '/api/camera-ingester/imports/{id}/complete',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * List Bundles, newest first

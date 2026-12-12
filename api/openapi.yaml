@@ -14,6 +14,358 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+  /api/camera-ingester/cameras:
+    get:
+      operationId: listCameras
+      summary: List Cameras in creation order
+      responses:
+        "200":
+          description: All Cameras
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Camera"
+    post:
+      operationId: createCamera
+      summary: Create a Camera
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CameraName"
+      responses:
+        "201":
+          description: The new Camera
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Camera"
+        "400":
+          description: The name was blank
+  /api/camera-ingester/cameras/identify:
+    post:
+      operationId: identifyCamera
+      summary: Find the Camera a card belongs to, by the EXIF serial in a photo's leading bytes, else by card layout signature
+      parameters:
+        - name: layoutSignature
+          in: query
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: false
+        description: The first bytes of a JPEG or raw photo from the card
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The matching Camera, or null when none is known
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdentifyResult"
+  /api/camera-ingester/cameras/{id}:
+    patch:
+      operationId: renameCamera
+      summary: Rename a Camera
+      parameters:
+        - $ref: "#/components/parameters/CameraId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CameraName"
+      responses:
+        "200":
+          description: The renamed Camera
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Camera"
+        "400":
+          description: The name was blank
+        "404":
+          description: No such Camera
+  /api/camera-ingester/imports:
+    get:
+      operationId: listImports
+      summary: List Imports, newest first
+      responses:
+        "200":
+          description: All Imports
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Import"
+    post:
+      operationId: startImport
+      summary: Start an Import; Media is then uploaded into it
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartImport"
+      responses:
+        "201":
+          description: The new Import, stored under <camera>/<import timestamp>, or unlabelled/<import timestamp>
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Import"
+        "409":
+          description: Another Import is already in progress
+        "507":
+          description: Not enough free space for the card
+  /api/camera-ingester/imports/{id}:
+    get:
+      operationId: getImport
+      summary: Get an Import with counts by type, size and status
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "200":
+          description: The Import
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Import"
+        "404":
+          description: No such Import
+    patch:
+      operationId: renameImport
+      summary: Rename an Import; its stored Media is unchanged
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+      responses:
+        "200":
+          description: The renamed Import
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Import"
+        "400":
+          description: The name was missing or blank
+        "404":
+          description: No such Import
+    delete:
+      operationId: deleteImport
+      summary: Delete an Import and its stored Media; deleting an incomplete Import abandons it
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "204":
+          description: The Import was deleted
+        "404":
+          description: No such Import
+  /api/camera-ingester/imports/{id}/camera:
+    put:
+      operationId: relabelImport
+      summary: Relabel a complete Import's Camera; its Media moves under the new Camera
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RelabelImport"
+      responses:
+        "200":
+          description: The relabelled Import
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Import"
+        "400":
+          description: No such Camera
+        "404":
+          description: No such Import
+        "409":
+          description: The Import is still in progress
+  /api/camera-ingester/imports/{id}/media:
+    put:
+      operationId: uploadMedia
+      summary: Upload one card file, whole or as sequential chunks; unsupported, thumbnail and proxy files are ignored, not stored
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+        - name: path
+          in: query
+          required: true
+          description: The file's path relative to the card root
+          schema:
+            type: string
+        - name: modifiedAt
+          in: query
+          required: false
+          description: The file's modified time in Unix milliseconds, used to recognise it on a later Import
+          schema:
+            type: integer
+            format: int64
+        - name: offset
+          in: query
+          description: Where this chunk starts; 0 (the default) starts the file over, otherwise it must equal the bytes already received
+          schema:
+            type: integer
+            format: int64
+        - name: more
+          in: query
+          description: Set to 1 when more chunks follow; the file is finished and verified by the chunk without it
+          schema:
+            type: string
+        - name: X-Content-SHA256
+          in: header
+          description: Hex SHA-256 the browser computed for the whole file, required on the final chunk; a mismatch with the server's hash marks the Media failed
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: Whether the file was stored or ignored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadResult"
+        "400":
+          description: The path was empty, absolute or escapes the card root, the offset was invalid, or the final chunk's X-Content-SHA256 was missing or not a SHA-256 hex digest
+        "404":
+          description: No such Import
+        "409":
+          description: The offset does not match the bytes received; read the offset and continue from there
+    get:
+      operationId: listVerifiedMedia
+      summary: List the Import's verified Media, so a resumed Import can skip them
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "200":
+          description: Verified Media with path and size
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/VerifiedMedia"
+        "404":
+          description: No such Import
+  /api/camera-ingester/imports/{id}/media/offset:
+    get:
+      operationId: getMediaOffset
+      summary: Get how many bytes of a file the server has received, to resume a chunked upload
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+        - name: path
+          in: query
+          required: true
+          description: The file's path relative to the card root
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Bytes received so far; 0 when nothing is pending
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [offset]
+                properties:
+                  offset:
+                    type: integer
+                    format: int64
+        "400":
+          description: The path was empty, absolute or escapes the card root
+        "404":
+          description: No such Import
+  /api/camera-ingester/imports/{id}/media/check:
+    post:
+      operationId: checkMedia
+      summary: Ask whether a card file is already stored. A name, size and modified time match answers hash-needed until the content hash is sent; a hash match records the file as skipped on the Import
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path, size, modifiedAt]
+              properties:
+                path:
+                  type: string
+                size:
+                  type: integer
+                  format: int64
+                modifiedAt:
+                  type: integer
+                  format: int64
+                sha256:
+                  type: string
+                  description: Hex SHA-256 of the file, sent after a hash-needed answer
+      responses:
+        "200":
+          description: Whether to upload, send the hash, or skip the file
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [outcome]
+                properties:
+                  outcome:
+                    type: string
+                    enum: [upload, hash-needed, skipped]
+        "400":
+          description: The path was empty, absolute or escapes the card root
+        "404":
+          description: No such Import
+  /api/camera-ingester/imports/{id}/complete:
+    post:
+      operationId: completeImport
+      summary: Mark an Import complete; only allowed when all Media is verified and covers the card
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteImport"
+      responses:
+        "200":
+          description: The completed Import
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Import"
+        "400":
+          description: An ignored file had an invalid path or reason
+        "409":
+          description: Some Media is not verified, the Import has no Media, or fewer files are covered than expected
+        "404":
+          description: No such Import
   /api/files/bundles:
     get:
       operationId: listBundles
@@ -261,6 +613,18 @@ paths:
           description: No such Snippet
 components:
   parameters:
+    CameraId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    ImportId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
     BundleId:
       name: id
       in: path
@@ -301,6 +665,171 @@ components:
         createdAt:
           type: string
           format: date-time
+    Camera:
+      type: object
+      required: [id, name, serials, layoutSignatures]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        serials:
+          type: array
+          description: Body serial numbers learned from uploaded photos
+          items:
+            type: string
+        layoutSignatures:
+          type: array
+          description: Card layout signatures seen when Importing for this Camera
+          items:
+            type: string
+    CameraName:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+    IdentifyResult:
+      type: object
+      required: [camera]
+      properties:
+        camera:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Camera"
+    StartImport:
+      type: object
+      properties:
+        cardSize:
+          type: integer
+          format: int64
+          description: Total size in bytes of the card's files, checked against free space
+        cameraId:
+          type: string
+          description: The Camera to label the Import with; omit for unlabelled
+        layoutSignature:
+          type: string
+          description: The card layout signature, learned by the Camera
+    RelabelImport:
+      type: object
+      required: [cameraId]
+      properties:
+        cameraId:
+          type: string
+          nullable: true
+          description: The Camera to label the Import with, or null for unlabelled
+    Import:
+      type: object
+      required: [id, name, status, directory, cameraId, cameraName, createdAt, mediaCount, totalSize, byType, ignored, failedCount, failed, skippedCount, skipped]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+          description: Display name, defaults to the Import timestamp
+        status:
+          type: string
+          enum: [importing, complete]
+        directory:
+          type: string
+          description: Where the Import's Media is stored, relative to the media directory
+        cameraId:
+          type: string
+          nullable: true
+        cameraName:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        mediaCount:
+          type: integer
+          description: Count of verified Media
+        totalSize:
+          type: integer
+          format: int64
+          description: Total size of verified Media in bytes
+        byType:
+          type: object
+          description: Verified Media counts keyed by type (raw, jpeg, hif, mp4, mov, xml, image, video)
+          additionalProperties:
+            type: integer
+        ignored:
+          type: object
+          description: Ignored file counts keyed by reason (unsupported, thumbnail, proxy)
+          additionalProperties:
+            type: integer
+        failedCount:
+          type: integer
+        failed:
+          type: array
+          description: Media whose browser and server hashes differ; any failure keeps the Import incomplete
+          items:
+            type: object
+            required: [path, reason]
+            properties:
+              path:
+                type: string
+              reason:
+                type: string
+        skippedCount:
+          type: integer
+        skipped:
+          type: array
+          description: Files not imported because an identical file is already stored
+          items:
+            type: object
+            required: [path, size]
+            properties:
+              path:
+                type: string
+              size:
+                type: integer
+                format: int64
+    UploadResult:
+      type: object
+      required: [outcome]
+      properties:
+        outcome:
+          type: string
+          enum: [verified, failed, ignored, partial]
+        reason:
+          type: string
+        offset:
+          type: integer
+          format: int64
+          description: Bytes received so far, set when the outcome is partial
+    VerifiedMedia:
+      type: object
+      required: [path, size, modifiedAt]
+      properties:
+        path:
+          type: string
+        size:
+          type: integer
+          format: int64
+        modifiedAt:
+          type: integer
+          format: int64
+          description: The card file's modified time in Unix milliseconds, 0 if unknown
+    CompleteImport:
+      type: object
+      properties:
+        expectedMedia:
+          type: integer
+          description: Supported card files the client found; completion is refused if verified plus already-stored files are fewer
+        ignored:
+          type: array
+          description: Card files the client skipped as not Media, recorded for the summary
+          items:
+            type: object
+            required: [path, reason]
+            properties:
+              path:
+                type: string
+              reason:
+                type: string
+                enum: [unsupported, thumbnail, proxy]
     Health:
       type: object
       required: [status, version]

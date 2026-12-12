@@ -1,3 +1,7 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { routes } from "./routes";
@@ -48,10 +52,14 @@ async function expectInsideViewport(page: Page, target: Locator) {
   expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
 }
 
-async function expectFits(page: Page, within?: Locator) {
-  await page.waitForLoadState("networkidle");
+async function expectNoPageOverflow(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow, "page horizontal overflow in px").toBeLessThanOrEqual(0);
+}
+
+async function expectFits(page: Page, within?: Locator) {
+  await page.waitForLoadState("networkidle");
+  await expectNoPageOverflow(page);
   if (within) {
     const inner = await within.evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(inner, "container horizontal overflow in px").toBeLessThanOrEqual(0);
@@ -62,13 +70,15 @@ async function expectFits(page: Page, within?: Locator) {
 
 let bundleId = "";
 let snippetId = "";
+let importId = "";
 
 test.beforeAll(async ({ request }) => {
-  ({ bundleId, snippetId } = await seedWorstCaseData(request));
+  ({ bundleId, snippetId, importId } = await seedWorstCaseData(request));
 });
 
 const checkedPages = [
   ...routes.map((route) => ({ route, url: () => route })),
+  { route: "/camera-ingester/:id", url: () => `/camera-ingester/${importId}` },
   { route: "/snippets/new", url: () => "/snippets/new" },
   { route: "/snippets/:id", url: () => `/snippets/${snippetId}` },
 ];
@@ -158,6 +168,51 @@ for (const width of widths) {
       page.once("dialog", (d) => d.accept());
       await page.getByRole("button", { name: "Delete" }).click();
       await expect(page).toHaveURL(/\/snippets$/);
+    });
+
+    test("choosing a card folder imports its Media and lists the Import", async ({ page }) => {
+      await page.goto("/camera-ingester");
+      const card = mkdtempSync(join(tmpdir(), "card-"));
+      mkdirSync(join(card, "DCIM"));
+      writeFileSync(join(card, "DCIM", "DSC00002.ARW"), "raw");
+      writeFileSync(join(card, "C0001.MP4"), "video");
+      await page.locator("input[type=file]").setInputFiles(card);
+      await expect(page.getByLabel("Camera", { exact: true })).toBeVisible();
+      await page.getByLabel("Camera", { exact: true }).selectOption({ label: "New Camera..." });
+      await page.getByLabel("Name for this Import's Camera").fill(`A7 IV ${width}`);
+      await expectFits(page);
+      await page.getByRole("button", { name: "Import", exact: true }).click();
+      await expect(page.getByRole("link", { name: new RegExp(`A7 IV ${width}`) }).first()).toBeVisible();
+      await expect(page.getByText("2 Media").first()).toBeVisible();
+      await expectFits(page);
+    });
+
+    test("folder picker is a directory input and upload progress fits", async ({ page }) => {
+      await page.goto("/camera-ingester");
+      await expect(page.getByRole("button", { name: "Choose card folder" })).toBeVisible();
+      await expect(page.locator("input[type=file][webkitdirectory]")).toHaveCount(1);
+
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      await page.route("**/api/camera-ingester/imports/*/media*", async (route) => {
+        await gate;
+        await route.continue();
+      });
+
+      const card = mkdtempSync(join(tmpdir(), "card-"));
+      const deep = join(card, ...Array.from({ length: 8 }, () => "deeply-nested-directory"));
+      mkdirSync(deep, { recursive: true });
+      writeFileSync(join(deep, `${"very-long-file-name-".repeat(6)}.ARW`), "raw");
+      await page.locator("input[type=file]").setInputFiles(card);
+      await page.getByRole("button", { name: "Import", exact: true }).click();
+
+      await expect(page.getByRole("progressbar", { name: "Import progress" })).toBeVisible();
+      await expect(page.getByRole("progressbar", { name: "Current file progress" })).toBeVisible();
+      await expect(page.getByText("0 of 1 Media")).toBeVisible();
+      await expectNoPageOverflow(page);
+
+      release();
+      await expect(page.getByRole("progressbar", { name: "Import progress" })).toBeHidden();
     });
 
     test("new bundle dialog fits", async ({ page }) => {
