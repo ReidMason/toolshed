@@ -4,6 +4,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import { getCluster } from "@/api/sdk.gen";
 import { textLinkClass } from "@/lib/classes";
 import { NotFound } from "@/pages/NotFound";
+import { PickButton } from "@/tools/culling/PickButton";
 
 export function ClusterPage() {
   const { id } = useParams({ from: "/culling/$id" });
@@ -39,6 +40,7 @@ export function ClusterPage() {
             <time dateTime={photo.capturedAt} className="shrink-0 text-sm text-slate-500">
               {new Date(photo.capturedAt).toLocaleString()}
             </time>
+            <PickButton path={photo.path} picked={photo.picked} />
           </li>
         ))}
       </ul>
