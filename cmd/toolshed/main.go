@@ -15,6 +15,7 @@ import (
 	"github.com/ReidMason/toolshed/internal/tools/cameraingester"
 	ingesterpg "github.com/ReidMason/toolshed/internal/tools/cameraingester/postgres"
 	"github.com/ReidMason/toolshed/internal/tools/culling"
+	cullingpg "github.com/ReidMason/toolshed/internal/tools/culling/postgres"
 	"github.com/ReidMason/toolshed/internal/tools/files"
 	"github.com/ReidMason/toolshed/internal/tools/files/postgres"
 	"github.com/ReidMason/toolshed/internal/tools/snippets"
@@ -53,6 +54,7 @@ func run() error {
 	var repo files.Repository
 	var snippetRepo snippets.Repository
 	var importRepo cameraingester.Repository
+	var photoRepo culling.Repository
 	if cfg.DatabaseURL != "" {
 		pg, err := postgres.Open(ctx, cfg.DatabaseURL)
 		if err != nil {
@@ -74,8 +76,15 @@ func run() error {
 		}
 		defer ingesterPG.Close()
 		importRepo = ingesterPG
+
+		cullingPG, err := cullingpg.Open(ctx, cfg.DatabaseURL)
+		if err != nil {
+			return err
+		}
+		defer cullingPG.Close()
+		photoRepo = cullingPG
 	} else {
-		logger.Warn("DATABASE_URL not set, Bundles, Snippets and Imports are kept in memory and lost on restart")
+		logger.Warn("DATABASE_URL not set, Bundles, Snippets, Imports and Photo state are kept in memory and lost on restart")
 	}
 
 	var store files.ObjectStore
@@ -102,7 +111,11 @@ func run() error {
 
 	tools := server.DefaultTools(repo, store, snippetRepo, importRepo, mediaDir)
 	if cfg.DataDir != "" {
-		cullingTool, err := culling.New(cfg.DataDir)
+		var cullingOpts []culling.Option
+		if photoRepo != nil {
+			cullingOpts = append(cullingOpts, culling.WithRepository(photoRepo))
+		}
+		cullingTool, err := culling.New(cfg.DataDir, cullingOpts...)
 		if err != nil {
 			return err
 		}
