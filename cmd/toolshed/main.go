@@ -113,8 +113,6 @@ func run() error {
 	if cfg.DataDir != "" {
 		cullingOpts := []culling.Option{
 			culling.WithBurstGap(cfg.BurstGap),
-			culling.WithMergeWindow(cfg.MergeWindow),
-			culling.WithSimilarityCutoff(cfg.SimilarityCutoff),
 		}
 		if photoRepo != nil {
 			cullingOpts = append(cullingOpts, culling.WithRepository(photoRepo))

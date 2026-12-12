@@ -18,10 +18,8 @@ type Photo struct {
 	// Picks are the paths of this Photo's copies in Selected; empty when not picked.
 	Picks      []string
 	CapturedAt time.Time
-	// Signature is the similarity signature of the preview (SignatureBits wide); empty when it could not be computed.
-	Signature []byte
-	Picked    bool // a copy of this Photo is in Selected
-	Reviewed  bool // the user marked its Cluster Done
+	Picked     bool // a copy of this Photo is in Selected
+	Reviewed   bool // the user marked its Burst Reviewed
 }
 
 func groupBursts(photos []Photo, gap time.Duration) [][]Photo {

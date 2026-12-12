@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -39,8 +40,8 @@ func TestCullingIsOfferedWhenTheDataDirectoryIsConfigured(t *testing.T) {
 	if tools := mountedTools(t, body); !slices.Contains(tools, "culling") || !slices.Contains(tools, "snippets") {
 		t.Fatalf("tools = %v", tools)
 	}
-	resp, body := get(t, srv, "/api/culling/clusters")
-	if resp.StatusCode != http.StatusOK || body != "{\"clusters\":[]}\n" {
+	resp, body := get(t, srv, "/api/culling/bursts")
+	if resp.StatusCode != http.StatusOK || body != "{\"bursts\":[]}\n" {
 		t.Fatalf("status = %d body = %q", resp.StatusCode, body)
 	}
 }
@@ -52,7 +53,7 @@ func TestCullingIsNotOfferedWithoutADataDirectory(t *testing.T) {
 	if tools := mountedTools(t, body); slices.Contains(tools, "culling") {
 		t.Fatalf("tools = %v", tools)
 	}
-	if resp, _ := get(t, srv, "/api/culling/clusters"); resp.StatusCode != http.StatusNotFound {
+	if resp, _ := get(t, srv, "/api/culling/bursts"); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
 }
@@ -118,17 +119,21 @@ func (fakeRawReader) CaptureTime(r io.Reader) (time.Time, error) {
 	return time.Parse(time.RFC3339, string(b))
 }
 
-type clusterSummary struct {
-	ID         string    `json:"id"`
+type burstSummary struct {
+	Number     int       `json:"number"`
+	Reviewed   bool      `json:"reviewed"`
 	PhotoCount int       `json:"photoCount"`
+	PickCount  int       `json:"pickCount"`
+	CoverPhoto string    `json:"coverPhoto"`
 	StartedAt  time.Time `json:"startedAt"`
 }
 
-type clusterDetail struct {
-	ID     string `json:"id"`
+type burstDetail struct {
+	burstSummary
 	Photos []struct {
 		Path      string `json:"path"`
 		Companion string `json:"companion"`
+		Picked    bool   `json:"picked"`
 	} `json:"photos"`
 }
 
@@ -162,30 +167,35 @@ func scan(t *testing.T, srv *httptest.Server) scanResult {
 	return postJSON[scanResult](t, srv, "/api/culling/scan", http.StatusOK)
 }
 
-func clusters(t *testing.T, srv *httptest.Server) []clusterSummary {
+func bursts(t *testing.T, srv *httptest.Server) []burstSummary {
 	t.Helper()
-	_, body := get(t, srv, "/api/culling/clusters")
+	_, body := get(t, srv, "/api/culling/bursts")
 	var out struct {
-		Clusters []clusterSummary `json:"clusters"`
+		Bursts []burstSummary `json:"bursts"`
 	}
 	if err := json.Unmarshal([]byte(body), &out); err != nil {
 		t.Fatal(err)
 	}
-	return out.Clusters
+	return out.Bursts
 }
 
-func clusterPhotos(t *testing.T, srv *httptest.Server, id string) []string {
+func burstDetailOf(t *testing.T, srv *httptest.Server, number int) burstDetail {
 	t.Helper()
-	resp, body := get(t, srv, "/api/culling/clusters/"+id)
+	resp, body := get(t, srv, fmt.Sprintf("/api/culling/bursts/%d", number))
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("detail status = %d", resp.StatusCode)
 	}
-	var d clusterDetail
+	var d burstDetail
 	if err := json.Unmarshal([]byte(body), &d); err != nil {
 		t.Fatal(err)
 	}
+	return d
+}
+
+func burstPhotos(t *testing.T, srv *httptest.Server, number int) []string {
+	t.Helper()
 	var out []string
-	for _, p := range d.Photos {
+	for _, p := range burstDetailOf(t, srv, number).Photos {
 		if p.Companion != "" {
 			out = append(out, p.Path+"+"+p.Companion)
 		} else {
@@ -195,7 +205,7 @@ func clusterPhotos(t *testing.T, srv *httptest.Server, id string) []string {
 	return out
 }
 
-func TestScanGroupsPhotosTakenCloseTogetherIntoOneCluster(t *testing.T) {
+func TestScanGroupsPhotosTakenCloseTogetherIntoOneBurst(t *testing.T) {
 	vol := newFakeVolume()
 	vol.add("DSC0001.ARW", "2024-05-01T10:00:00Z")
 	vol.add("DSC0002.ARW", "2024-05-01T10:00:01Z")
@@ -205,16 +215,16 @@ func TestScanGroupsPhotosTakenCloseTogetherIntoOneCluster(t *testing.T) {
 	if res := scan(t, srv); res.Added != 3 {
 		t.Fatalf("scan = %+v", res)
 	}
-	got := clusters(t, srv)
+	got := bursts(t, srv)
 	if len(got) != 1 || got[0].PhotoCount != 3 {
-		t.Fatalf("clusters = %+v", got)
+		t.Fatalf("bursts = %+v", got)
 	}
-	if photos := clusterPhotos(t, srv, got[0].ID); !slices.Equal(photos, []string{"DSC0001.ARW", "DSC0002.ARW", "DSC0003.ARW"}) {
+	if photos := burstPhotos(t, srv, got[0].Number); !slices.Equal(photos, []string{"DSC0001.ARW", "DSC0002.ARW", "DSC0003.ARW"}) {
 		t.Fatalf("photos = %v", photos)
 	}
 }
 
-func TestAPhotoWithNoNeighboursIsAClusterOfOne(t *testing.T) {
+func TestAPhotoWithNoNeighboursIsABurstOfOne(t *testing.T) {
 	vol := newFakeVolume()
 	vol.add("a.ARW", "2024-05-01T10:00:00Z")
 	vol.add("b.ARW", "2024-05-01T10:00:01Z")
@@ -222,12 +232,12 @@ func TestAPhotoWithNoNeighboursIsAClusterOfOne(t *testing.T) {
 	srv := cullingServer(t, vol)
 	scan(t, srv)
 
-	got := clusters(t, srv)
+	got := bursts(t, srv)
 	if len(got) != 2 || got[0].PhotoCount != 2 || got[1].PhotoCount != 1 {
-		t.Fatalf("clusters = %+v", got)
+		t.Fatalf("bursts = %+v", got)
 	}
 	if !got[0].StartedAt.Before(got[1].StartedAt) {
-		t.Fatalf("clusters not in time order: %+v", got)
+		t.Fatalf("bursts not in time order: %+v", got)
 	}
 }
 
@@ -244,12 +254,12 @@ func TestARawAndItsSameNamedJpegAreOnePhotoAndALoneJpegIsAPhoto(t *testing.T) {
 	if res.Added != 3 || len(res.Unreadable) != 0 {
 		t.Fatalf("scan = %+v", res)
 	}
-	got := clusters(t, srv)
+	got := bursts(t, srv)
 	if len(got) != 1 {
-		t.Fatalf("clusters = %+v", got)
+		t.Fatalf("bursts = %+v", got)
 	}
 	want := []string{"trip/DSC0001.ARW+trip/DSC0001.JPG", "trip/DSC0002.jpg", "other/DSC0001.JPG"}
-	if photos := clusterPhotos(t, srv, got[0].ID); !slices.Equal(photos, want) {
+	if photos := burstPhotos(t, srv, got[0].Number); !slices.Equal(photos, want) {
 		t.Fatalf("photos = %v", photos)
 	}
 }
@@ -264,8 +274,8 @@ func TestScanReportsUnreadableFilesAndStillAddsTheRest(t *testing.T) {
 	if res.Added != 1 || len(res.Unreadable) != 1 || res.Unreadable[0].Path != "broken.ARW" || res.Unreadable[0].Error == "" {
 		t.Fatalf("scan = %+v", res)
 	}
-	if got := clusters(t, srv); len(got) != 1 {
-		t.Fatalf("clusters = %+v", got)
+	if got := bursts(t, srv); len(got) != 1 {
+		t.Fatalf("bursts = %+v", got)
 	}
 }
 
@@ -283,15 +293,37 @@ func TestRescanSkipsUnchangedFilesRefreshesChangedOnesAndForgetsVanishedOnes(t *
 	if res.Added != 0 || res.Changed != 1 || res.Unchanged != 1 || res.Removed != 1 {
 		t.Fatalf("scan = %+v", res)
 	}
-	got := clusters(t, srv)
+	got := bursts(t, srv)
 	if len(got) != 2 || got[0].PhotoCount != 1 || got[1].PhotoCount != 1 {
-		t.Fatalf("clusters = %+v", got)
+		t.Fatalf("bursts = %+v", got)
 	}
 }
 
-func TestUnknownClusterIsNotFound(t *testing.T) {
-	srv := cullingServer(t, newFakeVolume())
-	if resp, _ := get(t, srv, "/api/culling/clusters/nope"); resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("status = %d", resp.StatusCode)
+func TestBurstsAreNumberedChronologicallyFromOne(t *testing.T) {
+	vol := newFakeVolume()
+	vol.add("late.ARW", "2024-05-01T12:00:00Z")
+	vol.add("early.ARW", "2024-05-01T10:00:00Z")
+	srv := cullingServer(t, vol)
+	scan(t, srv)
+
+	got := bursts(t, srv)
+	if len(got) != 2 || got[0].Number != 1 || got[0].CoverPhoto != "early.ARW" || got[1].Number != 2 || got[1].CoverPhoto != "late.ARW" {
+		t.Fatalf("bursts = %+v", got)
+	}
+	if photos := burstPhotos(t, srv, 2); !slices.Equal(photos, []string{"late.ARW"}) {
+		t.Fatalf("photos = %v", photos)
+	}
+}
+
+func TestAnOutOfRangeBurstNumberIsNotFound(t *testing.T) {
+	vol := newFakeVolume()
+	vol.add("a.ARW", "2024-05-01T10:00:00Z")
+	srv := cullingServer(t, vol)
+	scan(t, srv)
+
+	for _, n := range []string{"0", "2", "-1", "nope"} {
+		if resp, _ := get(t, srv, "/api/culling/bursts/"+n); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("burst %s: status = %d", n, resp.StatusCode)
+		}
 	}
 }

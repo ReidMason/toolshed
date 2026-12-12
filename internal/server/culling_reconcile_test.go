@@ -59,13 +59,13 @@ func TestChangedFileBecomesANewUnpickedUnreviewedPhoto(t *testing.T) {
 	srv := pickServer(t, vol, sel)
 	scan(t, srv)
 	pickReq(t, srv, http.MethodPost, "a.ARW")
-	markDone(t, srv, clusters(t, srv)[0].ID)
+	markReviewed(t, srv, 1)
 
 	vol.add("a.ARW", "2024-05-01T10:00:00Z")
 	if res := scan(t, srv); res.Changed != 1 {
 		t.Fatalf("scan = %+v", res)
 	}
-	if c := doneClusters(t, srv)[0]; c.Done || pickedInCluster(t, srv)["a.ARW"] {
+	if c := bursts(t, srv)[0]; c.Reviewed || pickedInBursts(t, srv)["a.ARW"] {
 		t.Fatalf("state kept: %+v", c)
 	}
 	if len(sel.files) != 1 {
@@ -83,54 +83,54 @@ func TestRescanUnpicksPhotosWhoseCopyWasRemovedFromSelected(t *testing.T) {
 	scan(t, srv)
 	pickReq(t, srv, http.MethodPost, "a.ARW")
 	pickReq(t, srv, http.MethodPost, "b.ARW")
-	markDone(t, srv, clusters(t, srv)[0].ID)
+	markReviewed(t, srv, 1)
 
 	delete(sel.files, "2024-05-01/a.JPG")
 	scan(t, srv)
-	picked := pickedInCluster(t, srv)
+	picked := pickedInBursts(t, srv)
 	if picked["a.ARW"] || !picked["b.ARW"] {
 		t.Fatalf("picked = %v", picked)
 	}
-	if !doneClusters(t, srv)[0].Done {
-		t.Fatal("un-pick must leave the cluster done")
+	if !bursts(t, srv)[0].Reviewed {
+		t.Fatal("un-pick must leave the burst reviewed")
 	}
 }
 
-func pickedDoneSetup(t *testing.T, vol *fakeVolume) (*httptest.Server, *fakeSelected) {
+func pickedReviewedSetup(t *testing.T, vol *fakeVolume) (*httptest.Server, *fakeSelected) {
 	t.Helper()
 	sel := newFakeSelected()
 	srv := pickServer(t, vol, sel)
 	scan(t, srv)
 	pickReq(t, srv, http.MethodPost, "a.ARW")
-	markDone(t, srv, clusters(t, srv)[0].ID)
+	markReviewed(t, srv, 1)
 	return srv, sel
 }
 
-func TestAddingACompanionBesideAnUnchangedRawKeepsItsPickAndDoneState(t *testing.T) {
+func TestAddingACompanionBesideAnUnchangedRawKeepsItsPickAndReviewedState(t *testing.T) {
 	vol := newFakeVolume()
 	vol.add("a.ARW", "2024-05-01T10:00:00Z")
-	srv, sel := pickedDoneSetup(t, vol)
+	srv, sel := pickedReviewedSetup(t, vol)
 
 	vol.add("a.JPG", "2024-05-01T10:00:00Z")
 	if res := scan(t, srv); res.Changed != 1 || res.Added != 0 {
 		t.Fatalf("scan = %+v", res)
 	}
-	if got := clusterPhotos(t, srv, clusters(t, srv)[0].ID); !slices.Equal(got, []string{"a.ARW+a.JPG"}) {
+	if got := burstPhotos(t, srv, 1); !slices.Equal(got, []string{"a.ARW+a.JPG"}) {
 		t.Fatalf("photos = %v", got)
 	}
-	if c := doneClusters(t, srv)[0]; !c.Done || c.PickCount != 1 {
-		t.Fatalf("cluster = %+v", c)
+	if c := bursts(t, srv)[0]; !c.Reviewed || c.PickCount != 1 {
+		t.Fatalf("burst = %+v", c)
 	}
 	if len(sel.files) != 1 {
 		t.Fatalf("selected = %v", sel.paths())
 	}
 }
 
-func TestChangingOrRemovingACompanionKeepsPickAndDoneStateAndRefreshesCompanionData(t *testing.T) {
+func TestChangingOrRemovingACompanionKeepsPickAndReviewedStateAndRefreshesCompanionData(t *testing.T) {
 	vol := newFakeVolume()
 	vol.add("a.ARW", "2024-05-01T10:00:00Z")
 	vol.add("a.JPG", "2024-05-01T10:00:00Z")
-	srv, _ := pickedDoneSetup(t, vol)
+	srv, _ := pickedReviewedSetup(t, vol)
 
 	vol.add("a.JPG", "2024-05-01T10:00:00Z-edited")
 	if res := scan(t, srv); res.Changed != 1 || res.Unchanged != 0 {
@@ -142,26 +142,26 @@ func TestChangingOrRemovingACompanionKeepsPickAndDoneStateAndRefreshesCompanionD
 
 	delete(vol.files, "a.JPG")
 	scan(t, srv)
-	if got := clusterPhotos(t, srv, clusters(t, srv)[0].ID); !slices.Equal(got, []string{"a.ARW"}) {
+	if got := burstPhotos(t, srv, 1); !slices.Equal(got, []string{"a.ARW"}) {
 		t.Fatalf("photos = %v", got)
 	}
-	if c := doneClusters(t, srv)[0]; !c.Done || c.PickCount != 1 {
-		t.Fatalf("cluster = %+v", c)
+	if c := bursts(t, srv)[0]; !c.Reviewed || c.PickCount != 1 {
+		t.Fatalf("burst = %+v", c)
 	}
 }
 
 func TestAChangedFileThatIsNowUnreadableIsReportedAndKeptAsIs(t *testing.T) {
 	vol := newFakeVolume()
 	vol.add("a.ARW", "2024-05-01T10:00:00Z")
-	srv, sel := pickedDoneSetup(t, vol)
+	srv, sel := pickedReviewedSetup(t, vol)
 
 	vol.add("a.ARW", "garbage")
 	res := scan(t, srv)
 	if res.Removed != 0 || len(res.Unreadable) != 1 || res.Unreadable[0].Path != "a.ARW" {
 		t.Fatalf("scan = %+v", res)
 	}
-	if c := doneClusters(t, srv)[0]; !c.Done || c.PickCount != 1 {
-		t.Fatalf("cluster = %+v", c)
+	if c := bursts(t, srv)[0]; !c.Reviewed || c.PickCount != 1 {
+		t.Fatalf("burst = %+v", c)
 	}
 	if len(sel.files) != 1 {
 		t.Fatalf("selected = %v", sel.paths())
@@ -172,7 +172,7 @@ func TestAMissingCopyOfAPairUnpicksItAndRemovesTheOtherCopySoRepickingMakesNoDup
 	vol := newFakeVolume()
 	vol.add("a.ARW", "2024-05-01T10:00:00Z")
 	vol.add("a.JPG", "2024-05-01T10:00:00Z")
-	srv, sel := pickedDoneSetup(t, vol)
+	srv, sel := pickedReviewedSetup(t, vol)
 
 	delete(sel.files, "2024-05-01/a.JPG")
 	scan(t, srv)
@@ -203,21 +203,20 @@ func TestScanFailureIsAJSONError(t *testing.T) {
 	}
 }
 
-func TestConcurrentScansDonesAndPicksNeverLoseAPick(t *testing.T) {
+func TestConcurrentScansReviewMarksAndPicksNeverLoseAPick(t *testing.T) {
 	vol := newFakeVolume()
 	vol.add("a.ARW", "2024-05-01T10:00:00Z")
-	srv, sel := pickedDoneSetup(t, vol)
-	id := clusters(t, srv)[0].ID
+	srv, sel := pickedReviewedSetup(t, vol)
 
 	var wg sync.WaitGroup
 	for range 20 {
 		wg.Add(2)
-		go func() { defer wg.Done(); markDone(t, srv, id) }()
+		go func() { defer wg.Done(); markReviewed(t, srv, 1) }()
 		go func() { defer wg.Done(); scan(t, srv) }()
 	}
 	wg.Wait()
-	if c := doneClusters(t, srv)[0]; c.PickCount != 1 || len(sel.files) != 1 {
-		t.Fatalf("cluster = %+v selected = %v", c, sel.paths())
+	if c := bursts(t, srv)[0]; c.PickCount != 1 || len(sel.files) != 1 {
+		t.Fatalf("burst = %+v selected = %v", c, sel.paths())
 	}
 }
 

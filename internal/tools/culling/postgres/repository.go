@@ -98,7 +98,7 @@ func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	return nil
 }
 
-const columns = "path, companion, size, mod_time, companion_mod_time, companion_size, captured_at, signature, picks, picked, reviewed"
+const columns = "path, companion, size, mod_time, companion_mod_time, companion_size, captured_at, picks, picked, reviewed"
 
 // List returns every stored Photo ordered by path.
 func (r *Repository) List(ctx context.Context) ([]culling.Photo, error) {
@@ -111,7 +111,7 @@ func (r *Repository) List(ctx context.Context) ([]culling.Photo, error) {
 	for rows.Next() {
 		var p culling.Photo
 		var companionModTime, capturedAt *time.Time
-		if err := rows.Scan(&p.Path, &p.Companion, &p.Size, &p.ModTime, &companionModTime, &p.CompanionSize, &capturedAt, &p.Signature, &p.Picks, &p.Picked, &p.Reviewed); err != nil {
+		if err := rows.Scan(&p.Path, &p.Companion, &p.Size, &p.ModTime, &companionModTime, &p.CompanionSize, &capturedAt, &p.Picks, &p.Picked, &p.Reviewed); err != nil {
 			return nil, err
 		}
 		p.CompanionModTime = fromNullable(companionModTime)
@@ -128,12 +128,12 @@ func (r *Repository) Save(ctx context.Context, p culling.Photo) error {
 		picks = []string{}
 	}
 	_, err := r.pool.Exec(ctx, `INSERT INTO culling_photos (`+columns+`)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (path) DO UPDATE SET
 companion = EXCLUDED.companion, size = EXCLUDED.size, mod_time = EXCLUDED.mod_time,
-companion_mod_time = EXCLUDED.companion_mod_time, companion_size = EXCLUDED.companion_size, captured_at = EXCLUDED.captured_at, signature = EXCLUDED.signature,
+companion_mod_time = EXCLUDED.companion_mod_time, companion_size = EXCLUDED.companion_size, captured_at = EXCLUDED.captured_at,
 picks = EXCLUDED.picks, picked = EXCLUDED.picked, reviewed = EXCLUDED.reviewed`,
-		p.Path, p.Companion, p.Size, p.ModTime, nullable(p.CompanionModTime), p.CompanionSize, nullable(p.CapturedAt), p.Signature, picks, p.Picked, p.Reviewed)
+		p.Path, p.Companion, p.Size, p.ModTime, nullable(p.CompanionModTime), p.CompanionSize, nullable(p.CapturedAt), picks, p.Picked, p.Reviewed)
 	return err
 }
 

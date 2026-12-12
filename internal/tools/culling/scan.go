@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -102,10 +101,11 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 		present[p.Path] = true
 		old, exists := byPath[p.Path]
 		if exists && old.Size == p.Size && old.ModTime.Equal(p.ModTime) {
-			_, changed, err := t.reconcileUnchanged(ctx, old, p)
+			kept, changed, err := t.reconcileUnchanged(ctx, old, p)
 			if err != nil {
 				return ScanResult{}, err
 			}
+			t.warmPreviews(ctx, kept)
 			if changed {
 				res.Changed++
 			} else {
@@ -119,7 +119,7 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 			continue
 		}
 		p.CapturedAt = captured
-		p.Signature = t.sign(ctx, p)
+		t.warmPreviews(ctx, p)
 		if err := t.repo.Save(ctx, p); err != nil {
 			return ScanResult{}, err
 		}
@@ -144,25 +144,8 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 	return res, nil
 }
 
-func (t Tool) sign(ctx context.Context, p Photo) []byte {
-	dir, err := t.ensurePreviews(ctx, p)
-	if err != nil {
-		return nil
-	}
-	return t.signFrom(dir)
-}
-
-func (t Tool) signFrom(dir string) []byte {
-	data, err := os.ReadFile(filepath.Join(dir, previewFile))
-	if err != nil {
-		return nil
-	}
-	sig, err := t.signer.Signature(data)
-	if err != nil {
-		return nil
-	}
-	return sig
-}
+// warmPreviews caches a Photo's previews so the grid loads fast; a failure is retried on the next Scan or request.
+func (t Tool) warmPreviews(ctx context.Context, p Photo) { _, _ = t.ensurePreviews(ctx, p) }
 
 // reconcileUnchanged brings a Photo whose RAW is unchanged up to date, keeping Picked and Reviewed. It reports whether
 // a companion change forced a refresh.
@@ -175,14 +158,7 @@ func (t Tool) reconcileUnchanged(ctx context.Context, old, scanned Photo) (Photo
 		!p.CompanionModTime.Equal(scanned.CompanionModTime) {
 		p.Companion, p.CompanionSize, p.CompanionModTime = scanned.Companion, scanned.CompanionSize, scanned.CompanionModTime
 		t.dropPreviews([]string{p.Path})
-		p.Signature = t.sign(ctx, p)
 		return p, true, t.repo.Save(ctx, p)
-	}
-	if len(p.Signature) == 0 {
-		if sig := t.sign(ctx, p); len(sig) > 0 {
-			p.Signature = sig
-			return p, false, t.repo.Save(ctx, p)
-		}
 	}
 	return p, false, nil
 }

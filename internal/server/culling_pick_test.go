@@ -100,18 +100,11 @@ func mustJSON(s string) string {
 	return string(b)
 }
 
-func pickedInCluster(t *testing.T, srv *httptest.Server) map[string]bool {
+func pickedInBursts(t *testing.T, srv *httptest.Server) map[string]bool {
 	t.Helper()
 	out := map[string]bool{}
-	for _, c := range clusters(t, srv) {
-		_, body := get(t, srv, "/api/culling/clusters/"+c.ID)
-		var d struct {
-			Photos []pickedPhoto `json:"photos"`
-		}
-		if err := json.Unmarshal([]byte(body), &d); err != nil {
-			t.Fatal(err)
-		}
-		for _, p := range d.Photos {
+	for _, b := range bursts(t, srv) {
+		for _, p := range burstDetailOf(t, srv, b.Number).Photos {
 			out[p.Path] = p.Picked
 		}
 	}
@@ -136,7 +129,7 @@ func TestPickCopiesTheOriginalUnderItsCaptureDateWithItsMtimeAndUnpickRemovesOnl
 	if got.content != "2024-05-01T10:00:00Z" || !got.mtime.Equal(vol.files["trip/DSC0001.ARW"].mtime) {
 		t.Fatalf("copy = %+v", got)
 	}
-	if picked := pickedInCluster(t, srv); !picked["trip/DSC0001.ARW"] || picked["trip/DSC0002.ARW"] {
+	if picked := pickedInBursts(t, srv); !picked["trip/DSC0001.ARW"] || picked["trip/DSC0002.ARW"] {
 		t.Fatalf("picked = %v", picked)
 	}
 
@@ -146,7 +139,7 @@ func TestPickCopiesTheOriginalUnderItsCaptureDateWithItsMtimeAndUnpickRemovesOnl
 	if len(sel.files) != 0 || len(vol.files) != 2 {
 		t.Fatalf("selected = %v incoming = %d", sel.paths(), len(vol.files))
 	}
-	if picked := pickedInCluster(t, srv); picked["trip/DSC0001.ARW"] {
+	if picked := pickedInBursts(t, srv); picked["trip/DSC0001.ARW"] {
 		t.Fatalf("picked = %v", picked)
 	}
 }
@@ -226,16 +219,22 @@ func TestANameClashGetsANumericSuffixAndNothingIsOverwritten(t *testing.T) {
 	}
 }
 
-func TestUnpickingLeavesAClusterDone(t *testing.T) {
+func TestUnpickingLeavesAMarkedBurstReviewedButClearsAnUnmarkedOne(t *testing.T) {
 	vol := newFakeVolume()
 	vol.add("a.ARW", "2024-05-01T10:00:00Z")
+	vol.add("b.ARW", "2024-05-01T12:00:00Z")
 	srv := pickServer(t, vol, newFakeSelected())
 	scan(t, srv)
 	pickReq(t, srv, http.MethodPost, "a.ARW")
-	markDone(t, srv, doneClusters(t, srv)[0].ID)
+	pickReq(t, srv, http.MethodPost, "b.ARW")
+	markReviewed(t, srv, 1)
+	if got := bursts(t, srv); !got[0].Reviewed || !got[1].Reviewed {
+		t.Fatalf("bursts = %+v", got)
+	}
 
 	pickReq(t, srv, http.MethodDelete, "a.ARW")
-	if got := doneClusters(t, srv); !got[0].Done || !got[0].Rejected {
-		t.Fatalf("clusters = %+v", got)
+	pickReq(t, srv, http.MethodDelete, "b.ARW")
+	if got := bursts(t, srv); !got[0].Reviewed || got[1].Reviewed {
+		t.Fatalf("bursts = %+v", got)
 	}
 }

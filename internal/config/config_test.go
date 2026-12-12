@@ -139,23 +139,23 @@ func TestDataDirMustBeAnExistingDirectory(t *testing.T) {
 	}
 }
 
-func TestCullingThresholdsDefaultAndCanBeOverridden(t *testing.T) {
+func TestBurstGapDefaultsAndCanBeOverridden(t *testing.T) {
 	cfg, err := config.Load(env(nil))
-	if err != nil || cfg.BurstGap != 2*time.Second || cfg.MergeWindow != 10*time.Second || cfg.SimilarityCutoff != 12 {
+	if err != nil || cfg.BurstGap != 2*time.Second {
 		t.Fatalf("cfg = %+v err = %v", cfg, err)
 	}
-	cfg, err = config.Load(env(map[string]string{"BURST_GAP": "1500ms", "MERGE_WINDOW": "30s", "SIMILARITY_CUTOFF": "0"}))
-	if err != nil || cfg.BurstGap != 1500*time.Millisecond || cfg.MergeWindow != 30*time.Second || cfg.SimilarityCutoff != 0 {
+	cfg, err = config.Load(env(map[string]string{"BURST_GAP": "1500ms"}))
+	if err != nil || cfg.BurstGap != 1500*time.Millisecond {
 		t.Fatalf("cfg = %+v err = %v", cfg, err)
 	}
 }
 
-func TestInvalidCullingThresholdsAreReportedTogether(t *testing.T) {
-	_, err := config.Load(env(map[string]string{"BURST_GAP": "soon", "MERGE_WINDOW": "-5s", "SIMILARITY_CUTOFF": "65"}))
+func TestInvalidBurstGapIsReported(t *testing.T) {
+	_, err := config.Load(env(map[string]string{"BURST_GAP": "soon"}))
 	if err == nil {
 		t.Fatal("want error")
 	}
-	for _, name := range []string{"BURST_GAP", "MERGE_WINDOW", "SIMILARITY_CUTOFF"} {
+	for _, name := range []string{"BURST_GAP"} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("err %v does not mention %s", err, name)
 		}

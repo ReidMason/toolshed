@@ -25,10 +25,8 @@ type Config struct {
 	MediaDir string
 	// DataDir is the volume mount for Tools that need disk, each owning a subdirectory; empty disables them.
 	DataDir string
-	// BurstGap, MergeWindow and SimilarityCutoff tune how the Culling Tool groups Photos.
-	BurstGap         time.Duration
-	MergeWindow      time.Duration
-	SimilarityCutoff int
+	// BurstGap is the largest capture-time gap between neighbouring Photos in one Burst.
+	BurstGap time.Duration
 }
 
 const defaultListenAddr = ":8080"
@@ -37,7 +35,7 @@ const defaultListenAddr = ":8080"
 func Load(getenv func(string) string) (Config, error) {
 	cfg := Config{
 		ListenAddr: defaultListenAddr, LogFormat: "text",
-		BurstGap: culling.DefaultBurstGap, MergeWindow: culling.DefaultMergeWindow, SimilarityCutoff: culling.DefaultSimilarityCutoff,
+		BurstGap: culling.DefaultBurstGap,
 	}
 	var errs []error
 
@@ -66,25 +64,12 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 		cfg.DataDir = v
 	}
-	for _, d := range []struct {
-		name string
-		dst  *time.Duration
-	}{{"BURST_GAP", &cfg.BurstGap}, {"MERGE_WINDOW", &cfg.MergeWindow}} {
-		if v := getenv(d.name); v != "" {
-			parsed, err := time.ParseDuration(v)
-			if err != nil || parsed <= 0 {
-				errs = append(errs, fmt.Errorf("%s must be a positive duration such as 2s (see README): %q", d.name, v))
-				continue
-			}
-			*d.dst = parsed
-		}
-	}
-	if v := getenv("SIMILARITY_CUTOFF"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 0 || n > culling.SignatureBits {
-			errs = append(errs, fmt.Errorf("SIMILARITY_CUTOFF must be an integer from 0 to %d (see README): %q", culling.SignatureBits, v))
+	if v := getenv("BURST_GAP"); v != "" {
+		parsed, err := time.ParseDuration(v)
+		if err != nil || parsed <= 0 {
+			errs = append(errs, fmt.Errorf("BURST_GAP must be a positive duration such as 2s (see README): %q", v))
 		} else {
-			cfg.SimilarityCutoff = n
+			cfg.BurstGap = parsed
 		}
 	}
 	if v := getenv("S3_ENDPOINT"); v != "" {
