@@ -29,6 +29,7 @@ type Tool struct {
 	root     string
 	volume   Volume
 	reader   RawReader
+	previews PreviewReader
 	repo     Repository
 	burstGap time.Duration
 	scanMu   *sync.Mutex
@@ -61,6 +62,7 @@ func New(dataDir string, opts ...Option) (Tool, error) {
 		root:     root,
 		volume:   NewDirectoryVolume(filepath.Join(root, "incoming")),
 		reader:   ExifReader{},
+		previews: EmbeddedPreviewReader{},
 		repo:     NewMemoryRepository(),
 		burstGap: DefaultBurstGap,
 		scanMu:   &sync.Mutex{},
@@ -79,6 +81,8 @@ func (t Tool) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /scan", t.handleScan)
 	mux.HandleFunc("GET /clusters", t.handleListClusters)
 	mux.HandleFunc("GET /clusters/{id}", t.handleGetCluster)
+	mux.HandleFunc("GET /photos/preview", t.servePhotoImage(previewFile))
+	mux.HandleFunc("GET /photos/thumbnail", t.servePhotoImage(thumbFile))
 }
 
 func (t Tool) captureTime(ctx context.Context, path string) (time.Time, error) {

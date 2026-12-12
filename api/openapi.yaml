@@ -66,6 +66,46 @@ paths:
                 $ref: "#/components/schemas/ClusterDetail"
         "404":
           description: No such Cluster
+  /api/culling/photos/preview:
+    get:
+      operationId: getPhotoPreview
+      summary: The full-size JPEG preview of a Photo (Culling Tool, present only when DATA_DIR is set)
+      parameters:
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The preview JPEG
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: No such Photo, or it has no readable preview
+  /api/culling/photos/thumbnail:
+    get:
+      operationId: getPhotoThumbnail
+      summary: A small JPEG thumbnail of a Photo (Culling Tool, present only when DATA_DIR is set)
+      parameters:
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The thumbnail JPEG
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: No such Photo, or it has no readable preview
   /api/camera-ingester/cameras:
     get:
       operationId: listCameras

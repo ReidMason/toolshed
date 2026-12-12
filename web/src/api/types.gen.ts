@@ -326,6 +326,56 @@ export type GetClusterResponses = {
 
 export type GetClusterResponse = GetClusterResponses[keyof GetClusterResponses];
 
+export type GetPhotoPreviewData = {
+    body?: never;
+    path?: never;
+    query: {
+        path: string;
+    };
+    url: '/api/culling/photos/preview';
+};
+
+export type GetPhotoPreviewErrors = {
+    /**
+     * No such Photo, or it has no readable preview
+     */
+    404: unknown;
+};
+
+export type GetPhotoPreviewResponses = {
+    /**
+     * The preview JPEG
+     */
+    200: Blob | File;
+};
+
+export type GetPhotoPreviewResponse = GetPhotoPreviewResponses[keyof GetPhotoPreviewResponses];
+
+export type GetPhotoThumbnailData = {
+    body?: never;
+    path?: never;
+    query: {
+        path: string;
+    };
+    url: '/api/culling/photos/thumbnail';
+};
+
+export type GetPhotoThumbnailErrors = {
+    /**
+     * No such Photo, or it has no readable preview
+     */
+    404: unknown;
+};
+
+export type GetPhotoThumbnailResponses = {
+    /**
+     * The thumbnail JPEG
+     */
+    200: Blob | File;
+};
+
+export type GetPhotoThumbnailResponse = GetPhotoThumbnailResponses[keyof GetPhotoThumbnailResponses];
+
 export type ListCamerasData = {
     body?: never;
     path?: never;
