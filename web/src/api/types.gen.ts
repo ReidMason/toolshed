@@ -153,6 +153,64 @@ export type Health = {
     version: string;
 };
 
+export type ToolList = {
+    tools: Array<string>;
+};
+
+export type ClusterSummary = {
+    id: string;
+    photoCount: number;
+    /**
+     * Path of the earliest Photo, relative to Incoming
+     */
+    firstPhoto: string;
+    startedAt: string;
+    endedAt: string;
+    /**
+     * Every Photo in the Cluster is reviewed
+     */
+    done: boolean;
+    /**
+     * Done with no Picks
+     */
+    rejected: boolean;
+    pickCount: number;
+};
+
+export type ClusterList = {
+    clusters: Array<ClusterSummary>;
+};
+
+export type ClusterPhoto = {
+    picked: boolean;
+    /**
+     * Path of the RAW (or lone JPEG), relative to Incoming
+     */
+    path: string;
+    /**
+     * Path of the same-named JPEG alongside a RAW
+     */
+    companion?: string;
+    capturedAt: string;
+};
+
+export type ClusterDetail = ClusterSummary & {
+    photos: Array<ClusterPhoto>;
+};
+
+export type UnreadableFile = {
+    path: string;
+    error: string;
+};
+
+export type ScanResult = {
+    added: number;
+    changed: number;
+    unchanged: number;
+    removed: number;
+    unreadable: Array<UnreadableFile>;
+};
+
 export type DuplicatePaths = {
     error: string;
     /**
@@ -204,6 +262,207 @@ export type GetHealthResponses = {
 };
 
 export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
+
+export type ListToolsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/tools';
+};
+
+export type ListToolsResponses = {
+    /**
+     * Mounted Tool IDs
+     */
+    200: ToolList;
+};
+
+export type ListToolsResponse = ListToolsResponses[keyof ListToolsResponses];
+
+export type ScanIncomingData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/culling/scan';
+};
+
+export type ScanIncomingResponses = {
+    /**
+     * What the Scan found
+     */
+    200: ScanResult;
+};
+
+export type ScanIncomingResponse = ScanIncomingResponses[keyof ScanIncomingResponses];
+
+export type ListClustersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/culling/clusters';
+};
+
+export type ListClustersResponses = {
+    /**
+     * All Clusters
+     */
+    200: ClusterList;
+};
+
+export type ListClustersResponse = ListClustersResponses[keyof ListClustersResponses];
+
+export type GetClusterData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/culling/clusters/{id}';
+};
+
+export type GetClusterErrors = {
+    /**
+     * No such Cluster
+     */
+    404: unknown;
+};
+
+export type GetClusterResponses = {
+    /**
+     * The Cluster
+     */
+    200: ClusterDetail;
+};
+
+export type GetClusterResponse = GetClusterResponses[keyof GetClusterResponses];
+
+export type MarkClusterDoneData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/culling/clusters/{id}/done';
+};
+
+export type MarkClusterDoneErrors = {
+    /**
+     * No such Cluster
+     */
+    404: unknown;
+};
+
+export type MarkClusterDoneResponses = {
+    /**
+     * The Cluster, now Done
+     */
+    200: ClusterDetail;
+};
+
+export type MarkClusterDoneResponse = MarkClusterDoneResponses[keyof MarkClusterDoneResponses];
+
+export type UnpickPhotoData = {
+    body?: never;
+    path?: never;
+    query: {
+        path: string;
+    };
+    url: '/api/culling/picks';
+};
+
+export type UnpickPhotoErrors = {
+    /**
+     * No such Photo
+     */
+    404: unknown;
+};
+
+export type UnpickPhotoResponses = {
+    /**
+     * The Photo, now not picked
+     */
+    200: ClusterPhoto;
+};
+
+export type UnpickPhotoResponse = UnpickPhotoResponses[keyof UnpickPhotoResponses];
+
+export type PickPhotoData = {
+    body: {
+        /**
+         * Path of the Photo, relative to Incoming
+         */
+        path: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/culling/picks';
+};
+
+export type PickPhotoErrors = {
+    /**
+     * No such Photo
+     */
+    404: unknown;
+};
+
+export type PickPhotoResponses = {
+    /**
+     * The Photo, now picked
+     */
+    200: ClusterPhoto;
+};
+
+export type PickPhotoResponse = PickPhotoResponses[keyof PickPhotoResponses];
+
+export type GetPhotoPreviewData = {
+    body?: never;
+    path?: never;
+    query: {
+        path: string;
+    };
+    url: '/api/culling/photos/preview';
+};
+
+export type GetPhotoPreviewErrors = {
+    /**
+     * No such Photo, or it has no readable preview
+     */
+    404: unknown;
+};
+
+export type GetPhotoPreviewResponses = {
+    /**
+     * The preview JPEG
+     */
+    200: Blob | File;
+};
+
+export type GetPhotoPreviewResponse = GetPhotoPreviewResponses[keyof GetPhotoPreviewResponses];
+
+export type GetPhotoThumbnailData = {
+    body?: never;
+    path?: never;
+    query: {
+        path: string;
+    };
+    url: '/api/culling/photos/thumbnail';
+};
+
+export type GetPhotoThumbnailErrors = {
+    /**
+     * No such Photo, or it has no readable preview
+     */
+    404: unknown;
+};
+
+export type GetPhotoThumbnailResponses = {
+    /**
+     * The thumbnail JPEG
+     */
+    200: Blob | File;
+};
+
+export type GetPhotoThumbnailResponse = GetPhotoThumbnailResponses[keyof GetPhotoThumbnailResponses];
 
 export type ListCamerasData = {
     body?: never;

@@ -19,6 +19,7 @@ type Config struct {
 func New(ctx context.Context, cfg Config) (http.Handler, func(), error) {
 	mux := http.NewServeMux()
 	registerHealth(mux, cfg.Version)
+	registerToolList(mux, cfg.Tools)
 	mountTools(mux, cfg.Tools)
 	mux.Handle("/", staticHandler(cfg.Assets))
 	return mux, func() {}, nil

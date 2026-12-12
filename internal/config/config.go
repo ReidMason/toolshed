@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"os"
 	"strconv"
 
 	"github.com/ReidMason/toolshed/internal/tools/files"
@@ -20,6 +21,8 @@ type Config struct {
 	S3 *files.S3Config
 	// MediaDir empty means Media is kept in memory.
 	MediaDir string
+	// DataDir is the volume mount for Tools that need disk, each owning a subdirectory; empty disables them.
+	DataDir string
 }
 
 const defaultListenAddr = ":8080"
@@ -48,6 +51,12 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	cfg.DatabaseURL = getenv("DATABASE_URL")
 	cfg.MediaDir = getenv("MEDIA_DIR")
+	if v := getenv("DATA_DIR"); v != "" {
+		if info, err := os.Stat(v); err != nil || !info.IsDir() {
+			errs = append(errs, fmt.Errorf("DATA_DIR must be an existing directory (see README): %q", v))
+		}
+		cfg.DataDir = v
+	}
 	if v := getenv("S3_ENDPOINT"); v != "" {
 		s3 := files.S3Config{Endpoint: v, Bucket: getenv("S3_BUCKET"), AccessKey: getenv("S3_ACCESS_KEY"),
 			SecretKey: getenv("S3_SECRET_KEY"), Region: getenv("S3_REGION")}

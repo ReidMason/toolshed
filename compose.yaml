@@ -30,6 +30,9 @@ services:
       S3_BUCKET: toolshed
       S3_ACCESS_KEY: toolshed
       S3_SECRET_KEY: toolshed-secret
+      DATA_DIR: /data
+    volumes:
+      - toolshed-data:/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -39,3 +42,4 @@ services:
 volumes:
   pgdata:
   rustfsdata:
+  toolshed-data:

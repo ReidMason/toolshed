@@ -1,0 +1,29 @@
+[2026-12-12T15:40:01.287Z] Error: Error parsing /Users/reid/worktrees/toolshed/feat/culling-52/api/openapi.yaml: duplicated mapping key (134:11)
+
+ 131 |                 $ref: "#/components/schem ...
+ 132 |         "404":
+ 133 |           description: No such Photo
+ 134 |           description: The preview JPEG
+-----------------^
+ 135 |           content:
+ 136 |             image/jpeg:
+Stack:
+ParserError: Error parsing /Users/reid/worktrees/toolshed/feat/culling-52/api/openapi.yaml: duplicated mapping key (134:11)
+
+ 131 |                 $ref: "#/components/schem ...
+ 132 |         "404":
+ 133 |           description: No such Photo
+ 134 |           description: The preview JPEG
+-----------------^
+ 135 |           content:
+ 136 |             image/jpeg:
+    at Object.handler (file:///Users/reid/worktrees/toolshed/feat/culling-52/web/node_modules/.pnpm/@hey-api+json-schema-ref-parser@1.4.4/node_modules/@hey-api/json-schema-ref-parser/dist/index.mjs:1145:10)
+    at runNextPlugin (file:///Users/reid/worktrees/toolshed/feat/culling-52/web/node_modules/.pnpm/@hey-api+json-schema-ref-parser@1.4.4/node_modules/@hey-api/json-schema-ref-parser/dist/index.mjs:1209:33)
+    at file:///Users/reid/worktrees/toolshed/feat/culling-52/web/node_modules/.pnpm/@hey-api+json-schema-ref-parser@1.4.4/node_modules/@hey-api/json-schema-ref-parser/dist/index.mjs:1223:3
+    at new Promise (<anonymous>)
+    at run (file:///Users/reid/worktrees/toolshed/feat/culling-52/web/node_modules/.pnpm/@hey-api+json-schema-ref-parser@1.4.4/node_modules/@hey-api/json-schema-ref-parser/dist/index.mjs:1204:9)
+    at parseFile (file:///Users/reid/worktrees/toolshed/feat/culling-52/web/node_modules/.pnpm/@hey-api+json-schema-ref-parser@1.4.4/node_modules/@hey-api/json-schema-ref-parser/dist/index.mjs:1259:16)
+    at $RefParser.parse (file:///Users/reid/worktrees/toolshed/feat/culling-52/web/node_modules/.pnpm/@hey-api+json-schema-ref-parser@1.4.4/node_modules/@hey-api/json-schema-ref-parser/dist/index.mjs:1733:31)
+    at async $RefParser.bundle (file:///Users/reid/worktrees/toolshed/feat/culling-52/web/node_modules/.pnpm/@hey-api+json-schema-ref-parser@1.4.4/node_modules/@hey-api/json-schema-ref-parser/dist/index.mjs:1675:3)
+    at async createClient$1 (file:///Users/reid/worktrees/toolshed/feat/culling-52/web/node_modules/.pnpm/@hey-api+openapi-ts@0.99.0_typescript@5.9.3/node_modules/@hey-api/openapi-ts/dist/src-CI9riJdm.mjs:99:9)
+    at async file:///Users/reid/worktrees/toolshed/feat/culling-52/web/node_modules/.pnpm/@hey-api+openapi-ts@0.99.0_typescript@5.9.3/node_modules/@hey-api/openapi-ts/dist/src-CI9riJdm.mjs:213:12

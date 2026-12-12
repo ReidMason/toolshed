@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { APIRequestContext } from "@playwright/test";
 
 const longName = "an-extremely-long-name-".repeat(12);
@@ -43,4 +45,48 @@ export async function seedWorstCaseData(
       `${"unbroken-long-line-".repeat(40)}\nshort line\n${"word ".repeat(120)}`,
     ),
   };
+}
+
+const previewJpeg = Buffer.from(
+  "/9j/2wCEAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDIBCQkJDAsMGA0NGDIhHCEyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMv/AABEIABAAGAMBIgACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/APNrbROny1sW2idPlrrrbROnyVsW2idPkrpr5p5nnZXnO2pyNtonT5atf2J/sV3ltonT5Kt/2J/s15c8013PvcNnP7tan//Z",
+  "base64",
+);
+
+function tiffCaptured(stamp: string): Buffer {
+  const value = Buffer.from(`${stamp}\0`);
+  const buf = Buffer.alloc(44 + value.length);
+  buf.write("II", 0);
+  buf.writeUInt16LE(42, 2);
+  buf.writeUInt32LE(8, 4);
+  buf.writeUInt16LE(1, 8);
+  buf.writeUInt16LE(0x8769, 10);
+  buf.writeUInt16LE(4, 12);
+  buf.writeUInt32LE(1, 14);
+  buf.writeUInt32LE(26, 18);
+  buf.writeUInt16LE(1, 26);
+  buf.writeUInt16LE(0x9003, 28);
+  buf.writeUInt16LE(2, 30);
+  buf.writeUInt32LE(value.length, 32);
+  buf.writeUInt32LE(44, 36);
+  value.copy(buf, 44);
+  return Buffer.concat([buf, previewJpeg]);
+}
+
+export async function seedCullingPhotos(request: APIRequestContext): Promise<{ clusterId: string }> {
+  const incoming = join(process.env.E2E_DATA_DIR!, "culling", "incoming");
+  const longDir = "deeply/nested/directory/".repeat(8);
+  const longName = `${longDir}${"very-long-file-name-".repeat(6)}`;
+  const photos: [string, string][] = [
+    [`${longName}1.ARW`, "2024:05:01 10:00:00"],
+    [`${longName}2.ARW`, "2024:05:01 10:00:01"],
+    [`${longName}2.JPG`, "2024:05:01 10:00:01"],
+    ["lonely.ARW", "2024:05:01 12:00:00"],
+  ];
+  for (const [path, stamp] of photos) {
+    mkdirSync(dirname(join(incoming, path)), { recursive: true });
+    writeFileSync(join(incoming, path), tiffCaptured(stamp));
+  }
+  await request.post("/api/culling/scan");
+  const { clusters } = (await (await request.get("/api/culling/clusters")).json()) as { clusters: { id: string; photoCount: number }[] };
+  return { clusterId: clusters.find((c) => c.photoCount === 2)!.id };
 }
