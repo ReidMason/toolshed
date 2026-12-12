@@ -4,13 +4,14 @@ import { Home, Menu, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { getHealth } from "@/api/sdk.gen";
-import { tools } from "@/lib/tools";
+import { useOfferedTools } from "@/lib/useOfferedTools";
 
 const linkClass = "flex min-h-11 items-center gap-2 rounded px-3 py-2 text-slate-300 hover:bg-slate-800 md:min-h-0";
 const activeClass = `${linkClass} bg-slate-800`;
 const iconButtonClass = "flex size-11 shrink-0 items-center justify-center rounded text-slate-300 hover:bg-slate-800";
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+  const tools = useOfferedTools();
   return (
     <>
       <Link to="/" className={linkClass} activeOptions={{ exact: true }} activeProps={{ className: activeClass }} onClick={onNavigate}>
@@ -41,6 +42,7 @@ function Version() {
 }
 
 function useCurrentTitle() {
+  const tools = useOfferedTools();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const tool = tools.find((t) => pathname === t.route || pathname.startsWith(`${t.route}/`));
   return tool?.name ?? "Toolshed";

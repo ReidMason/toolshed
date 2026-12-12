@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { routes } from "./routes";
-import { createBundle, createSnippet, seedWorstCaseData } from "./seed";
+import { createBundle, createSnippet, seedCullingPhotos, seedNewLastBurst, seedWorstCaseData } from "./seed";
 import { skipList } from "./skip-list";
 
 const widths = [360, 390];
@@ -71,14 +71,17 @@ async function expectFits(page: Page, within?: Locator) {
 let bundleId = "";
 let snippetId = "";
 let importId = "";
+let burstNumber = 0;
 
 test.beforeAll(async ({ request }) => {
   ({ bundleId, snippetId, importId } = await seedWorstCaseData(request));
+  ({ burstNumber } = await seedCullingPhotos(request));
 });
 
 const checkedPages = [
   ...routes.map((route) => ({ route, url: () => route })),
   { route: "/camera-ingester/:id", url: () => `/camera-ingester/${importId}` },
+  { route: "/culling/review/:number", url: () => `/culling/review/${burstNumber}` },
   { route: "/snippets/new", url: () => "/snippets/new" },
   { route: "/snippets/:id", url: () => `/snippets/${snippetId}` },
 ];
@@ -215,6 +218,248 @@ for (const width of widths) {
       await expect(page.getByRole("progressbar", { name: "Import progress" })).toBeHidden();
     });
 
+    test("scanning lists numbered Bursts and opening one shows its Photos", async ({ page }) => {
+      await page.goto("/culling");
+      await page.getByRole("button", { name: "Scan" }).click();
+      await expect(page.getByRole("status")).toContainText("Scan complete");
+      await expectFits(page);
+      await expect(page.getByText("Burst 1", { exact: true })).toBeVisible();
+      await page.getByRole("link", { name: /Burst 1.*2 Photos/ }).click();
+      await expect(page).toHaveURL(/\/culling\/review\/1$/);
+      await expect(page.getByRole("heading", { level: 1, name: "Burst 1" })).toBeVisible();
+      const thumbnail = page.getByRole("img").first();
+      await expect(thumbnail).toBeVisible();
+      await expect.poll(() => thumbnail.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+      await expectFits(page);
+    });
+
+    test("Bursts are cards in a grid that adds columns as the viewport widens", async ({ page }) => {
+      await page.goto("/culling");
+      await page.getByRole("button", { name: "Scan" }).click();
+      await expect(page.getByRole("status")).toContainText("Scan complete");
+      const cards = page.getByRole("link", { name: /Burst \d+/ });
+      await expect(cards.first()).toBeVisible();
+      const tops = async () => new Set(await cards.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top))));
+      expect((await tops()).size).toBe(await cards.count());
+      await expect.poll(async () => (await cards.first().boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await expect.poll(async () => (await tops()).size).toBeLessThan(await cards.count());
+      await expectNoPageOverflow(page);
+    });
+
+    test("picking from the Burst grid and the large view toggles the Pick", async ({ page }) => {
+      await page.goto("/culling");
+      await page.getByRole("button", { name: "Scan" }).click();
+      await expect(page.getByRole("status")).toContainText("Scan complete");
+      await page.getByRole("link", { name: /Burst 1.*2 Photos/ }).click();
+
+      const toggle = page.getByRole("button", { name: /^Pick / }).first();
+      const box = await toggle.boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+      await toggle.click();
+      await expect(page.getByRole("button", { name: /^Un-pick / })).toHaveCount(1);
+      await expect(page.getByText(/· Reviewed/)).toBeVisible();
+      await expectFits(page);
+
+      await page.getByRole("link", { name: /^Open / }).first().click();
+      await expect(page.getByRole("button", { name: "Picked" })).toBeVisible();
+      await expectFits(page);
+      for (const name of ["Next", "Open full size"]) {
+        expect((await page.getByRole("link", { name }).boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      }
+      await page.getByRole("button", { name: "Picked" }).click();
+      await expect(page.getByRole("button", { name: "Pick", exact: true })).toBeVisible();
+
+      await page.getByRole("link", { name: "Back to Burst 1" }).click();
+      await expect(page.getByRole("button", { name: /^Un-pick / })).toHaveCount(0);
+    });
+
+    test("Review starts at the first unreviewed Burst and Mark reviewed updates the status", async ({
+      page,
+      request,
+    }) => {
+      await page.goto("/culling");
+      await page.getByRole("button", { name: "Scan" }).click();
+      await expect(page.getByRole("status")).toContainText("Scan complete");
+      const listed = async () =>
+        (
+          (await (await request.get("/api/culling/bursts")).json()) as {
+            bursts: { number: number; reviewed: boolean }[];
+          }
+        ).bursts;
+      const target = (await listed()).find((b) => !b.reviewed);
+      test.skip(!target, "every Burst already reviewed by an earlier run");
+
+      const review = page.getByRole("link", { name: "Review", exact: true });
+      await expect(review).toBeVisible();
+      expect((await review.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      await expectFits(page);
+      await review.click();
+      await expect(page).toHaveURL(
+        new RegExp(`/culling/review/${target!.number}$`),
+      );
+      await expect(page.getByText(/· Unreviewed/)).toBeVisible();
+
+      const mark = page.getByRole("button", { name: "Mark reviewed" });
+      expect((await mark.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      await mark.click();
+      await expect(page.getByText(/· Reviewed/)).toBeVisible();
+      await expectFits(page);
+
+      await page.getByRole("link", { name: "Back to Bursts" }).click();
+      await expect(
+        page.getByRole("link", {
+          name: new RegExp(`Burst ${target!.number}\\b.*Reviewed`),
+        }),
+      ).toBeVisible();
+    });
+
+    test("Review mode moves between Bursts by button, key and swipe and keeps Picks", async ({ page, request }) => {
+      const swipe = async (from: number, to: number) => {
+        const box = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
+        const y = box.y + 5;
+        await page.mouse.move(from, y);
+        await page.mouse.down();
+        await page.mouse.move(to, y, { steps: 5 });
+        await page.mouse.up();
+      };
+      await page.goto("/culling");
+      await page.getByRole("button", { name: "Scan" }).click();
+      await expect(page.getByRole("status")).toContainText("Scan complete");
+      for (const n of [2, 3]) await request.post(`/api/culling/bursts/${n}/reviewed`);
+      await page.goto("/culling/review/1");
+      await expect(page.getByText(/^Burst 1 of \d+$/)).toBeVisible();
+      await expect(page.getByRole("button", { name: "Previous" })).toBeDisabled();
+      await expectFits(page);
+
+      await page.getByRole("button", { name: /^Pick / }).first().click();
+      await expect(page.getByRole("button", { name: /^Un-pick / })).toHaveCount(1);
+
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(page).toHaveURL(/\/culling\/review\/2$/);
+      await expect(page.getByText(/^Burst 2 of \d+$/)).toBeVisible();
+      await page.keyboard.press("ArrowRight");
+      await expect(page).toHaveURL(/\/culling\/review\/3$/);
+      await page.keyboard.press("ArrowLeft");
+      await expect(page).toHaveURL(/\/culling\/review\/2$/);
+      await swipe(300, 60);
+      await expect(page).toHaveURL(/\/culling\/review\/3$/);
+      await swipe(60, 300);
+      await expect(page).toHaveURL(/\/culling\/review\/2$/);
+
+      await page.getByRole("button", { name: "Previous" }).click();
+      await expect(page).toHaveURL(/\/culling\/review\/1$/);
+      await expect(page.getByRole("button", { name: /^Un-pick / })).toHaveCount(1);
+
+      await page.getByRole("link", { name: /^Open / }).first().click();
+      const openPhoto = page.getByRole("heading", { level: 1 });
+      const first = await openPhoto.textContent();
+      await swipe(300, 60);
+      await expect(openPhoto).not.toHaveText(first!);
+      await swipe(60, 300);
+      await expect(openPhoto).toHaveText(first!);
+      await expectFits(page);
+
+      await page.goto("/culling/review/1");
+      await page.getByRole("button", { name: /^Un-pick / }).click();
+      await expect(page.getByRole("button", { name: /^Un-pick / })).toHaveCount(0);
+    });
+
+    test("Next from an unreviewed Burst with no Picks asks to mark it reviewed", async ({ page, request }) => {
+      const listed = async () =>
+        ((await (await request.get("/api/culling/bursts")).json()) as { bursts: { number: number; reviewed: boolean }[] }).bursts;
+      await page.goto("/culling");
+      await page.getByRole("button", { name: "Scan" }).click();
+      await expect(page.getByRole("status")).toContainText("Scan complete");
+      const bursts = await listed();
+      const target = bursts.filter((b) => !b.reviewed && b.number > 1 && b.number < bursts.length).pop();
+      test.skip(!target, "no unreviewed Burst left by earlier runs");
+      const n = target!.number;
+      const at = (k: number) => new RegExp(`/culling/review/${k}$`);
+      const prompt = page.getByRole("dialog", { name: "No pictures selected. Mark as reviewed?" });
+      const reviewedNow = async () => (await listed()).find((b) => b.number === n)!.reviewed;
+      const swipeLeft = async () => {
+        const box = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
+        await page.mouse.move(300, box.y + 5);
+        await page.mouse.down();
+        await page.mouse.move(60, box.y + 5, { steps: 5 });
+        await page.mouse.up();
+      };
+
+      await page.goto(`/culling/review/${n}`);
+      await page.getByRole("button", { name: "Previous" }).click();
+      await expect(page).toHaveURL(at(n - 1));
+      await expect(prompt).toBeHidden();
+
+      await page.goto(`/culling/review/${n}`);
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(prompt).toBeVisible();
+      await expect(page).toHaveURL(at(n));
+      await expectFits(page, prompt);
+      for (const name of ["Mark reviewed", "Skip"]) {
+        expect((await prompt.getByRole("button", { name }).boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      }
+      await prompt.getByRole("button", { name: "Skip" }).click();
+      await expect(page).toHaveURL(at(n + 1));
+      expect(await reviewedNow()).toBe(false);
+
+      await page.goto(`/culling/review/${n}`);
+      await expect(page.getByText(new RegExp(`^Burst ${n} of \\d+$`))).toBeVisible();
+      await page.keyboard.press("ArrowRight");
+      await expect(prompt).toBeVisible();
+      await prompt.getByRole("button", { name: "Skip" }).click();
+      await expect(page).toHaveURL(at(n + 1));
+
+      await page.goto(`/culling/review/${n}`);
+      await expect(page.getByText(new RegExp(`^Burst ${n} of \\d+$`))).toBeVisible();
+      await swipeLeft();
+      await expect(prompt).toBeVisible();
+      await prompt.getByRole("button", { name: "Mark reviewed" }).click();
+      await expect(page).toHaveURL(at(n + 1));
+      expect(await reviewedNow()).toBe(true);
+
+      await page.goto(`/culling/review/${n}`);
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(page).toHaveURL(at(n + 1));
+      await expect(prompt).toBeHidden();
+    });
+
+    test("Next on the last unreviewed Burst asks to mark it reviewed and returns to the overview", async ({ page, request }) => {
+      await seedNewLastBurst(request, `last-${width}.ARW`, `2024:05:02 ${width === 360 ? "01" : "02"}:00:00`);
+      const bursts = ((await (await request.get("/api/culling/bursts")).json()) as { bursts: { number: number; reviewed: boolean }[] }).bursts;
+      const n = bursts.length;
+      const prompt = page.getByRole("dialog", { name: "No pictures selected. Mark as reviewed?" });
+      const next = page.getByRole("button", { name: "Next" });
+
+      await page.goto(`/culling/review/${n}`);
+      await expect(page.getByText(`Burst ${n} of ${n}`)).toBeVisible();
+      await expect(next).toBeEnabled();
+      await next.click();
+      await expect(prompt).toBeVisible();
+      await expectFits(page, prompt);
+      await prompt.getByRole("button", { name: "Skip" }).click();
+      await expect(page).toHaveURL(/\/culling$/);
+      await expect(page.getByRole("link", { name: new RegExp(`Burst ${n}\\b.*Unreviewed`) })).toBeVisible();
+
+      await page.goto(`/culling/review/${n}`);
+      await next.click();
+      await prompt.getByRole("button", { name: "Mark reviewed" }).click();
+      await expect(page).toHaveURL(/\/culling$/);
+      await expect(page.getByRole("link", { name: new RegExp(`Burst ${n}\\b.*Reviewed`) })).toBeVisible();
+
+      await page.goto(`/culling/review/${n}`);
+      await expect(next).toBeDisabled();
+    });
+
+    test("an out-of-range Burst number returns to the overview", async ({ page }) => {
+      await page.goto("/culling");
+      await page.getByRole("button", { name: "Scan" }).click();
+      await expect(page.getByRole("status")).toContainText("Scan complete");
+      await page.goto("/culling/review/999");
+      await expect(page).toHaveURL(/\/culling$/);
+    });
+
     test("new bundle dialog fits", async ({ page }) => {
       await page.goto("/files");
       await page.getByRole("button", { name: "New Bundle" }).click();
@@ -306,4 +551,14 @@ test.describe("at md and above", () => {
     await expect(nav(page).getByRole("link", { name: "Snippets" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Open menu" })).toBeHidden();
   });
+});
+
+test("culling is offered in navigation and on the home page when the data directory is set", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height });
+  await page.goto("/");
+  await expect(nav(page).getByRole("link", { name: "Culling" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: /Culling/ })).toBeVisible();
+  await page.goto("/culling");
+  await expect(page.getByRole("heading", { name: "Culling" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Scan" })).toBeVisible();
 });

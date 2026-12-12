@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"os"
 	"strconv"
+	"time"
 
+	"github.com/ReidMason/toolshed/internal/tools/culling"
 	"github.com/ReidMason/toolshed/internal/tools/files"
 )
 
@@ -20,13 +23,20 @@ type Config struct {
 	S3 *files.S3Config
 	// MediaDir empty means Media is kept in memory.
 	MediaDir string
+	// DataDir is the volume mount for Tools that need disk, each owning a subdirectory; empty disables them.
+	DataDir string
+	// BurstGap is the largest capture-time gap between neighbouring Photos in one Burst.
+	BurstGap time.Duration
 }
 
 const defaultListenAddr = ":8080"
 
 // Load reads configuration through getenv and reports every invalid variable in one error.
 func Load(getenv func(string) string) (Config, error) {
-	cfg := Config{ListenAddr: defaultListenAddr, LogFormat: "text"}
+	cfg := Config{
+		ListenAddr: defaultListenAddr, LogFormat: "text",
+		BurstGap: culling.DefaultBurstGap,
+	}
 	var errs []error
 
 	if v := getenv("LISTEN_ADDR"); v != "" {
@@ -48,6 +58,20 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	cfg.DatabaseURL = getenv("DATABASE_URL")
 	cfg.MediaDir = getenv("MEDIA_DIR")
+	if v := getenv("DATA_DIR"); v != "" {
+		if info, err := os.Stat(v); err != nil || !info.IsDir() {
+			errs = append(errs, fmt.Errorf("DATA_DIR must be an existing directory (see README): %q", v))
+		}
+		cfg.DataDir = v
+	}
+	if v := getenv("BURST_GAP"); v != "" {
+		parsed, err := time.ParseDuration(v)
+		if err != nil || parsed <= 0 {
+			errs = append(errs, fmt.Errorf("BURST_GAP must be a positive duration such as 2s (see README): %q", v))
+		} else {
+			cfg.BurstGap = parsed
+		}
+	}
 	if v := getenv("S3_ENDPOINT"); v != "" {
 		s3 := files.S3Config{Endpoint: v, Bucket: getenv("S3_BUCKET"), AccessKey: getenv("S3_ACCESS_KEY"),
 			SecretKey: getenv("S3_SECRET_KEY"), Region: getenv("S3_REGION")}

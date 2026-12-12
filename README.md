@@ -22,12 +22,18 @@ Or run the container image on port 8080.
 | `LISTEN_ADDR` | `:8080` | Address the HTTP server listens on |
 | `LOG_LEVEL`  | `info`  | `debug`, `info`, `warn` or `error` |
 | `LOG_FORMAT` | `text`  | `text` or `json`                |
-| `DATABASE_URL` | unset | Postgres connection string for the Files tool; unset keeps Bundles in memory |
+| `DATABASE_URL` | unset | Postgres connection string for Files, Snippets, Imports and Culling; unset keeps them in memory |
 | `S3_ENDPOINT` | unset | `host:port` of an S3-compatible service; unset keeps Files in memory |
 | `S3_BUCKET` | | Bucket for Files (created if missing); required with `S3_ENDPOINT` |
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | | Credentials; required with `S3_ENDPOINT` |
 | `S3_REGION` | | Optional region |
 | `S3_USE_SSL` | `false` | `true` to use https |
 | `MEDIA_DIR` | unset | Directory Camera Ingester Media is stored in (mount a volume here); unset keeps Media in memory |
+| `DATA_DIR` | unset | Existing directory mounted as the data volume; unset hides the Culling Tool |
+| `BURST_GAP` | `2s` | Longest capture-time gap between neighbouring Photos in one Burst |
+
+## Data directory
+
+`DATA_DIR` is the one mount point for any Tool that needs disk. Each Tool owns a subdirectory named after it, created on startup. Culling uses `culling/incoming` (drop photos here), `culling/selected` (copies of Picks) and `culling/cache` (disposable previews). Mount one volume, for example `- toolshed-data:/data` with `DATA_DIR: /data`, as in `compose.yaml`.
 
 There is no in-app authentication.

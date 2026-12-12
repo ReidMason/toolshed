@@ -14,6 +14,8 @@ import (
 	"github.com/ReidMason/toolshed/internal/server"
 	"github.com/ReidMason/toolshed/internal/tools/cameraingester"
 	ingesterpg "github.com/ReidMason/toolshed/internal/tools/cameraingester/postgres"
+	"github.com/ReidMason/toolshed/internal/tools/culling"
+	cullingpg "github.com/ReidMason/toolshed/internal/tools/culling/postgres"
 	"github.com/ReidMason/toolshed/internal/tools/files"
 	"github.com/ReidMason/toolshed/internal/tools/files/postgres"
 	"github.com/ReidMason/toolshed/internal/tools/snippets"
@@ -52,6 +54,7 @@ func run() error {
 	var repo files.Repository
 	var snippetRepo snippets.Repository
 	var importRepo cameraingester.Repository
+	var photoRepo culling.Repository
 	if cfg.DatabaseURL != "" {
 		pg, err := postgres.Open(ctx, cfg.DatabaseURL)
 		if err != nil {
@@ -73,8 +76,15 @@ func run() error {
 		}
 		defer ingesterPG.Close()
 		importRepo = ingesterPG
+
+		cullingPG, err := cullingpg.Open(ctx, cfg.DatabaseURL)
+		if err != nil {
+			return err
+		}
+		defer cullingPG.Close()
+		photoRepo = cullingPG
 	} else {
-		logger.Warn("DATABASE_URL not set, Bundles, Snippets and Imports are kept in memory and lost on restart")
+		logger.Warn("DATABASE_URL not set, Bundles, Snippets, Imports and Photo state are kept in memory and lost on restart")
 	}
 
 	var store files.ObjectStore
@@ -99,11 +109,28 @@ func run() error {
 		logger.Warn("MEDIA_DIR not set, Media is kept in memory and lost on restart")
 	}
 
+	tools := server.DefaultTools(repo, store, snippetRepo, importRepo, mediaDir)
+	if cfg.DataDir != "" {
+		cullingOpts := []culling.Option{
+			culling.WithBurstGap(cfg.BurstGap),
+		}
+		if photoRepo != nil {
+			cullingOpts = append(cullingOpts, culling.WithRepository(photoRepo))
+		}
+		cullingTool, err := culling.New(cfg.DataDir, cullingOpts...)
+		if err != nil {
+			return err
+		}
+		tools = append(tools, cullingTool)
+	} else {
+		logger.Warn("DATA_DIR not set, the Culling Tool is not offered")
+	}
+
 	handler, cleanup, err := server.New(ctx, server.Config{
 		Logger:  logger,
 		Assets:  web.Assets(),
 		Version: version,
-		Tools:   server.DefaultTools(repo, store, snippetRepo, importRepo, mediaDir),
+		Tools:   tools,
 	})
 	if err != nil {
 		return err

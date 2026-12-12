@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { CheckMediaData, CheckMediaErrors, CheckMediaResponses, CompleteImportData, CompleteImportErrors, CompleteImportResponses, CreateBundleData, CreateBundleErrors, CreateBundleResponses, CreateCameraData, CreateCameraErrors, CreateCameraResponses, CreateSnippetData, CreateSnippetErrors, CreateSnippetResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DeleteImportData, DeleteImportErrors, DeleteImportResponses, DeleteSnippetData, DeleteSnippetErrors, DeleteSnippetResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetHealthData, GetHealthResponses, GetImportData, GetImportErrors, GetImportResponses, GetMediaOffsetData, GetMediaOffsetErrors, GetMediaOffsetResponses, GetSnippetData, GetSnippetErrors, GetSnippetRawData, GetSnippetRawErrors, GetSnippetRawResponses, GetSnippetResponses, IdentifyCameraData, IdentifyCameraResponses, ListBundlesData, ListBundlesResponses, ListCamerasData, ListCamerasResponses, ListImportsData, ListImportsResponses, ListSnippetsData, ListSnippetsResponses, ListVerifiedMediaData, ListVerifiedMediaErrors, ListVerifiedMediaResponses, RelabelImportData, RelabelImportErrors, RelabelImportResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses, RenameCameraData, RenameCameraErrors, RenameCameraResponses, RenameImportData, RenameImportErrors, RenameImportResponses, RenameSnippetData, RenameSnippetErrors, RenameSnippetResponses, StartImportData, StartImportErrors, StartImportResponses, UploadMediaData, UploadMediaErrors, UploadMediaResponses } from './types.gen';
+import type { CheckMediaData, CheckMediaErrors, CheckMediaResponses, CompleteImportData, CompleteImportErrors, CompleteImportResponses, CreateBundleData, CreateBundleErrors, CreateBundleResponses, CreateCameraData, CreateCameraErrors, CreateCameraResponses, CreateSnippetData, CreateSnippetErrors, CreateSnippetResponses, DeleteBundleData, DeleteBundleErrors, DeleteBundleResponses, DeleteImportData, DeleteImportErrors, DeleteImportResponses, DeleteSnippetData, DeleteSnippetErrors, DeleteSnippetResponses, DownloadBundleZipData, DownloadBundleZipErrors, DownloadBundleZipResponses, DownloadFileData, DownloadFileErrors, DownloadFileResponses, GetBundleData, GetBundleErrors, GetBundleResponses, GetBurstData, GetBurstErrors, GetBurstResponses, GetHealthData, GetHealthResponses, GetImportData, GetImportErrors, GetImportResponses, GetMediaOffsetData, GetMediaOffsetErrors, GetMediaOffsetResponses, GetPhotoPreviewData, GetPhotoPreviewErrors, GetPhotoPreviewResponses, GetPhotoThumbnailData, GetPhotoThumbnailErrors, GetPhotoThumbnailResponses, GetSnippetData, GetSnippetErrors, GetSnippetRawData, GetSnippetRawErrors, GetSnippetRawResponses, GetSnippetResponses, IdentifyCameraData, IdentifyCameraResponses, ListBundlesData, ListBundlesResponses, ListBurstsData, ListBurstsResponses, ListCamerasData, ListCamerasResponses, ListImportsData, ListImportsResponses, ListSnippetsData, ListSnippetsResponses, ListToolsData, ListToolsResponses, ListVerifiedMediaData, ListVerifiedMediaErrors, ListVerifiedMediaResponses, MarkBurstReviewedData, MarkBurstReviewedErrors, MarkBurstReviewedResponses, PickPhotoData, PickPhotoErrors, PickPhotoResponses, RelabelImportData, RelabelImportErrors, RelabelImportResponses, RenameBundleData, RenameBundleErrors, RenameBundleResponses, RenameCameraData, RenameCameraErrors, RenameCameraResponses, RenameImportData, RenameImportErrors, RenameImportResponses, RenameSnippetData, RenameSnippetErrors, RenameSnippetResponses, ScanIncomingData, ScanIncomingResponses, StartImportData, StartImportErrors, StartImportResponses, UnpickPhotoData, UnpickPhotoErrors, UnpickPhotoResponses, UploadMediaData, UploadMediaErrors, UploadMediaResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -22,6 +22,58 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
  * Liveness and build version
  */
 export const getHealth = <ThrowOnError extends boolean = false>(options?: Options<GetHealthData, ThrowOnError>): RequestResult<GetHealthResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetHealthResponses, unknown, ThrowOnError>({ url: '/api/health', ...options });
+
+/**
+ * IDs of the backend Tools that are mounted
+ */
+export const listTools = <ThrowOnError extends boolean = false>(options?: Options<ListToolsData, ThrowOnError>): RequestResult<ListToolsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListToolsResponses, unknown, ThrowOnError>({ url: '/api/tools', ...options });
+
+/**
+ * Scan Incoming for new, changed and vanished Photos (Culling Tool, present only when DATA_DIR is set)
+ */
+export const scanIncoming = <ThrowOnError extends boolean = false>(options?: Options<ScanIncomingData, ThrowOnError>): RequestResult<ScanIncomingResponses, unknown, ThrowOnError> => (options?.client ?? client).post<ScanIncomingResponses, unknown, ThrowOnError>({ url: '/api/culling/scan', ...options });
+
+/**
+ * List Bursts in chronological order, numbered from 1 (Culling Tool, present only when DATA_DIR is set)
+ */
+export const listBursts = <ThrowOnError extends boolean = false>(options?: Options<ListBurstsData, ThrowOnError>): RequestResult<ListBurstsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListBurstsResponses, unknown, ThrowOnError>({ url: '/api/culling/bursts', ...options });
+
+/**
+ * Get a Burst with its Photos in capture-time order
+ */
+export const getBurst = <ThrowOnError extends boolean = false>(options: Options<GetBurstData, ThrowOnError>): RequestResult<GetBurstResponses, GetBurstErrors, ThrowOnError> => (options.client ?? client).get<GetBurstResponses, GetBurstErrors, ThrowOnError>({ url: '/api/culling/bursts/{number}', ...options });
+
+/**
+ * Mark every Photo in a Burst reviewed
+ */
+export const markBurstReviewed = <ThrowOnError extends boolean = false>(options: Options<MarkBurstReviewedData, ThrowOnError>): RequestResult<MarkBurstReviewedResponses, MarkBurstReviewedErrors, ThrowOnError> => (options.client ?? client).post<MarkBurstReviewedResponses, MarkBurstReviewedErrors, ThrowOnError>({ url: '/api/culling/bursts/{number}/reviewed', ...options });
+
+/**
+ * Un-pick a Photo, deleting only its copies in Selected; leaves reviewed state alone
+ */
+export const unpickPhoto = <ThrowOnError extends boolean = false>(options: Options<UnpickPhotoData, ThrowOnError>): RequestResult<UnpickPhotoResponses, UnpickPhotoErrors, ThrowOnError> => (options.client ?? client).delete<UnpickPhotoResponses, UnpickPhotoErrors, ThrowOnError>({ url: '/api/culling/picks', ...options });
+
+/**
+ * Pick a Photo, copying its original file (and JPEG companion) into Selected; a no-op when already picked
+ */
+export const pickPhoto = <ThrowOnError extends boolean = false>(options: Options<PickPhotoData, ThrowOnError>): RequestResult<PickPhotoResponses, PickPhotoErrors, ThrowOnError> => (options.client ?? client).post<PickPhotoResponses, PickPhotoErrors, ThrowOnError>({
+    url: '/api/culling/picks',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * The full-size JPEG preview of a Photo (Culling Tool, present only when DATA_DIR is set)
+ */
+export const getPhotoPreview = <ThrowOnError extends boolean = false>(options: Options<GetPhotoPreviewData, ThrowOnError>): RequestResult<GetPhotoPreviewResponses, GetPhotoPreviewErrors, ThrowOnError> => (options.client ?? client).get<GetPhotoPreviewResponses, GetPhotoPreviewErrors, ThrowOnError>({ url: '/api/culling/photos/preview', ...options });
+
+/**
+ * A small JPEG thumbnail of a Photo (Culling Tool, present only when DATA_DIR is set)
+ */
+export const getPhotoThumbnail = <ThrowOnError extends boolean = false>(options: Options<GetPhotoThumbnailData, ThrowOnError>): RequestResult<GetPhotoThumbnailResponses, GetPhotoThumbnailErrors, ThrowOnError> => (options.client ?? client).get<GetPhotoThumbnailResponses, GetPhotoThumbnailErrors, ThrowOnError>({ url: '/api/culling/photos/thumbnail', ...options });
 
 /**
  * List Cameras in creation order

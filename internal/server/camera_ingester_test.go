@@ -55,19 +55,7 @@ func newIngesterServer(t *testing.T) (*httptest.Server, *cameraingester.MemoryDi
 
 func startImport(t *testing.T, srv *httptest.Server) importJSON {
 	t.Helper()
-	resp, err := srv.Client().Post(srv.URL+"/api/camera-ingester/imports", "application/json", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusCreated {
-		t.Fatalf("start import status = %d", resp.StatusCode)
-	}
-	var imp importJSON
-	if err := json.NewDecoder(resp.Body).Decode(&imp); err != nil {
-		t.Fatal(err)
-	}
-	return imp
+	return postJSON[importJSON](t, srv, "/api/camera-ingester/imports", http.StatusCreated)
 }
 
 func uploadMedia(t *testing.T, srv *httptest.Server, id, path, content string) (*http.Response, string) {
