@@ -95,7 +95,7 @@ func TestARawPhotoHasAPreviewFromItsEmbeddedJpegAndASmallThumbnail(t *testing.T)
 		t.Fatalf("thumbnail status = %d type = %q", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
 	cfg, err := jpeg.DecodeConfig(bytes.NewReader(body))
-	if err != nil || cfg.Width != 320 || cfg.Height != 200 {
+	if err != nil || cfg.Width != 640 || cfg.Height != 400 {
 		t.Fatalf("thumbnail = %+v, %v", cfg, err)
 	}
 }

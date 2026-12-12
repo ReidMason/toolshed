@@ -19,10 +19,10 @@ const (
 	previewFile   = "preview.jpg"
 	thumbFile     = "thumb.jpg"
 	stampFile     = "stamp"
-	thumbMaxEdge  = 320
+	thumbMaxEdge  = 640
 	thumbQuality  = 80
 	previewSubdir = "previews"
-	previewFormat = "v2"
+	previewFormat = "v3"
 )
 
 // PreviewReader extracts the embedded JPEG preview from a RAW file's contents.

@@ -141,7 +141,7 @@ export function BurstPage() {
         {data.photoCount} {data.photoCount === 1 ? "Photo" : "Photos"} · {data.reviewed ? "Reviewed" : "Unreviewed"}
       </p>
       <MarkReviewedButton mark={mark} />
-      <ul className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+      <ul className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
         {data.photos.map((photo) => (
           <li key={photo.path} className="relative min-w-0 overflow-hidden rounded-lg border border-slate-800">
             <Link
