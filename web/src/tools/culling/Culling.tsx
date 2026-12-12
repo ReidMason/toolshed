@@ -71,28 +71,27 @@ function ClusterList() {
     );
   }
   return (
-    <ul className="flex flex-col divide-y divide-slate-800 rounded-lg border border-slate-800">
+    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {data.map((cluster) => (
-        <li key={cluster.id} className="min-w-0 first:rounded-t-lg last:rounded-b-lg hover:bg-slate-900">
+        <li key={cluster.id} className="min-w-0">
           <Link
             to="/culling/$id"
             params={{ id: cluster.id }}
-            className="flex min-h-11 min-w-0 items-center gap-4 px-4 py-3"
+            className="flex min-h-11 min-w-0 flex-col overflow-hidden rounded-lg border border-slate-800 hover:bg-slate-900"
           >
-            <PhotoImage kind="thumbnail" path={cluster.firstPhoto} className="h-16 w-16 shrink-0 rounded" />
-            <span className="flex min-w-0 flex-1 flex-col gap-1 md:flex-row md:items-center md:gap-x-4">
-            <span title={cluster.firstPhoto} className="min-w-0 truncate font-medium md:flex-1">
-              {cluster.firstPhoto}
-            </span>
-            <span className={`shrink-0 text-sm ${clusterStatusClass(cluster)}`}>
-              {clusterStatus(cluster)}
-            </span>
-            <span className="shrink-0 text-sm tabular-nums text-slate-400">
-              {cluster.photoCount} {cluster.photoCount === 1 ? "Photo" : "Photos"}
-            </span>
-            <time dateTime={cluster.startedAt} className="shrink-0 text-sm text-slate-500">
-              {new Date(cluster.startedAt).toLocaleString()}
-            </time>
+            <PhotoImage kind="thumbnail" path={cluster.firstPhoto} className="aspect-[3/2] w-full" />
+            <span className="flex min-w-0 flex-col gap-1 p-3">
+              <span className="flex min-w-0 items-baseline justify-between gap-2">
+                <span className={`shrink-0 text-sm font-medium ${clusterStatusClass(cluster)}`}>
+                  {clusterStatus(cluster)}
+                </span>
+                <span className="shrink-0 text-sm tabular-nums text-slate-400">
+                  {cluster.photoCount} {cluster.photoCount === 1 ? "Photo" : "Photos"}
+                </span>
+              </span>
+              <time dateTime={cluster.startedAt} className="truncate text-sm text-slate-500">
+                {new Date(cluster.startedAt).toLocaleString()}
+              </time>
             </span>
           </Link>
         </li>
@@ -103,7 +102,7 @@ function ClusterList() {
 
 export function Culling() {
   return (
-    <div className="flex min-w-0 max-w-3xl flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-6">
       <h1 className="text-2xl font-semibold">Culling</h1>
       <ScanButton />
       <ClusterList />

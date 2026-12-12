@@ -237,6 +237,20 @@ for (const width of widths) {
       await expectFits(page);
     });
 
+    test("Clusters are cards in a grid that adds columns as the viewport widens", async ({ page }) => {
+      await page.goto("/culling");
+      await page.getByRole("button", { name: "Scan" }).click();
+      await expect(page.getByRole("status")).toContainText("Scan complete");
+      const cards = page.getByRole("link", { name: /\d Photos?/ });
+      await expect(cards.first()).toBeVisible();
+      const tops = async () => new Set(await cards.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top))));
+      expect((await tops()).size).toBe(await cards.count());
+      await expect.poll(async () => (await cards.first().boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await expect.poll(async () => (await tops()).size).toBeLessThan(await cards.count());
+      await expectNoPageOverflow(page);
+    });
+
     test("a merged Cluster shows Burst dividers only when toggled on", async ({ page }) => {
       await page.goto("/culling");
       await page.getByRole("button", { name: "Scan" }).click();
