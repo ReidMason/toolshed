@@ -140,7 +140,12 @@ type scanResult struct {
 
 func cullingServer(t *testing.T, vol *fakeVolume) *httptest.Server {
 	t.Helper()
-	tool, err := culling.New(t.TempDir(), culling.WithVolume(vol), culling.WithRawReader(fakeRawReader{}))
+	return cullingServerWithRepo(t, vol, culling.NewMemoryRepository())
+}
+
+func cullingServerWithRepo(t *testing.T, vol *fakeVolume, repo culling.Repository) *httptest.Server {
+	t.Helper()
+	tool, err := culling.New(t.TempDir(), culling.WithVolume(vol), culling.WithRawReader(fakeRawReader{}), culling.WithRepository(repo))
 	if err != nil {
 		t.Fatal(err)
 	}
