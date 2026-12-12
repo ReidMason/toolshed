@@ -215,3 +215,21 @@ func TestAVanishedPhotoLeavesNoCacheBehind(t *testing.T) {
 		t.Fatalf("cache files left: %s", strings.Join(left, ", "))
 	}
 }
+
+func TestRescanRegeneratesPreviewsThatFailedWhenFirstScanned(t *testing.T) {
+	vol := newFakeVolume()
+	vol.add("DSC0001.ARW", "dsc1")
+	previews := &fakePreviewReader{previews: map[string][]byte{}}
+	srv, _ := previewServer(t, vol, previews)
+	scan(t, srv)
+	if resp, _ := getBytes(t, srv, photoURL("thumbnail", "DSC0001.ARW")); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("thumbnail status = %d", resp.StatusCode)
+	}
+
+	previews.previews["dsc1"] = solidJPEG(t, 900, 600)
+	scan(t, srv)
+	calls := previews.calls
+	if resp, _ := getBytes(t, srv, photoURL("thumbnail", "DSC0001.ARW")); resp.StatusCode != http.StatusOK || previews.calls != calls {
+		t.Fatalf("thumbnail status = %d, extractions after rescan = %d", resp.StatusCode, previews.calls-calls)
+	}
+}

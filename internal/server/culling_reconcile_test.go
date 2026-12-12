@@ -3,18 +3,26 @@ package server_test
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"sync"
 	"testing"
+
+	"github.com/ReidMason/toolshed/internal/tools/culling"
 )
 
 func TestRescanDoesNotReadUnchangedFiles(t *testing.T) {
 	vol := newFakeVolume()
 	vol.add("a.ARW", "2024-05-01T10:00:00Z")
 	vol.add("b.ARW", "2024-05-01T10:00:01Z")
-	srv := cullingServer(t, vol)
+	tool, err := culling.New(t.TempDir(), culling.WithVolume(vol), culling.WithRawReader(fakeRawReader{}),
+		culling.WithPreviewReader(constPreviewReader{solidJPEG(t, 64, 48)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := newTestServer(t, testAssets, tool)
 	scan(t, srv)
 
 	vol.opens = 0
@@ -212,3 +220,7 @@ func TestConcurrentScansDonesAndPicksNeverLoseAPick(t *testing.T) {
 		t.Fatalf("cluster = %+v selected = %v", c, sel.paths())
 	}
 }
+
+type constPreviewReader struct{ jpeg []byte }
+
+func (c constPreviewReader) Preview(io.Reader) ([]byte, error) { return c.jpeg, nil }

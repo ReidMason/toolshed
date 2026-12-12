@@ -152,14 +152,6 @@ func (t Tool) sign(ctx context.Context, p Photo) []byte {
 	return t.signFrom(dir)
 }
 
-func (t Tool) signCached(p Photo) []byte {
-	dir, ok := t.cachedPreviews(p)
-	if !ok {
-		return nil
-	}
-	return t.signFrom(dir)
-}
-
 func (t Tool) signFrom(dir string) []byte {
 	data, err := os.ReadFile(filepath.Join(dir, previewFile))
 	if err != nil {
@@ -187,7 +179,7 @@ func (t Tool) reconcileUnchanged(ctx context.Context, old, scanned Photo) (Photo
 		return p, true, t.repo.Save(ctx, p)
 	}
 	if len(p.Signature) == 0 {
-		if sig := t.signCached(p); len(sig) > 0 {
+		if sig := t.sign(ctx, p); len(sig) > 0 {
 			p.Signature = sig
 			return p, false, t.repo.Save(ctx, p)
 		}

@@ -15,6 +15,7 @@ const (
 	tagSubIFDs      = 0x014A
 	tagJPEGOffset   = 0x0201
 	tagJPEGLength   = 0x0202
+	tagOrientation  = 0x0112
 	maxIFDDepth     = 4
 	maxIFDChain     = 8
 )
@@ -30,8 +31,8 @@ func (EmbeddedPreviewReader) Preview(r io.Reader) ([]byte, error) {
 	if len(data) >= 2 && data[0] == 0xFF && data[1] == 0xD8 {
 		return data, nil
 	}
-	if best := largestTIFFJPEG(data); best != nil {
-		return best, nil
+	if best, orientation := largestTIFFJPEG(data); best != nil {
+		return orient(best, orientation)
 	}
 	if best := largestScannedJPEG(data); best != nil {
 		return best, nil
@@ -39,9 +40,9 @@ func (EmbeddedPreviewReader) Preview(r io.Reader) ([]byte, error) {
 	return nil, errors.New("no embedded JPEG preview")
 }
 
-func largestTIFFJPEG(data []byte) []byte {
+func largestTIFFJPEG(data []byte) ([]byte, uint16) {
 	if len(data) < 8 {
-		return nil
+		return nil, 1
 	}
 	var order binary.ByteOrder
 	switch string(data[:2]) {
@@ -50,9 +51,11 @@ func largestTIFFJPEG(data []byte) []byte {
 	case "MM":
 		order = binary.BigEndian
 	default:
-		return nil
+		return nil, 1
 	}
 	var best []byte
+	var bestArea int
+	orientation := uint16(1)
 	seen := map[uint32]bool{}
 	var walk func(off uint32, depth int)
 	walk = func(off uint32, depth int) {
@@ -68,8 +71,15 @@ func largestTIFFJPEG(data []byte) []byte {
 				e := data[int(off)+2+i*12 : int(off)+14+i*12]
 				tags[order.Uint16(e)] = e
 			}
-			if c := jpegAt(data, order, tags); len(c) > len(best) {
-				best = c
+			if depth == 0 && chain == 0 {
+				if e, ok := tags[tagOrientation]; ok {
+					orientation = uint16(scalar(order, e))
+				}
+			}
+			if c := jpegAt(data, order, tags); len(c) > 0 {
+				if cfg, err := jpeg.DecodeConfig(bytes.NewReader(c)); err == nil && cfg.Width*cfg.Height > bestArea {
+					best, bestArea = c, cfg.Width*cfg.Height
+				}
 			}
 			if e, ok := tags[tagSubIFDs]; ok && depth < maxIFDDepth {
 				for _, sub := range longValues(data, order, e) {
@@ -80,7 +90,7 @@ func largestTIFFJPEG(data []byte) []byte {
 		}
 	}
 	walk(order.Uint32(data[4:8]), 0)
-	return best
+	return best, orientation
 }
 
 func scalar(order binary.ByteOrder, e []byte) uint32 {

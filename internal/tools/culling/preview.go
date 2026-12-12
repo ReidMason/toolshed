@@ -20,6 +20,7 @@ const (
 	thumbMaxEdge  = 320
 	thumbQuality  = 80
 	previewSubdir = "previews"
+	previewFormat = "v2"
 )
 
 // PreviewReader extracts the embedded JPEG preview from a RAW file's contents.
@@ -36,7 +37,7 @@ func (t Tool) previewDir(path string) string {
 }
 
 func previewStamp(p Photo) string {
-	return strconv.FormatInt(p.Size, 10) + "-" + strconv.FormatInt(p.ModTime.UnixNano(), 10)
+	return previewFormat + "-" + strconv.FormatInt(p.Size, 10) + "-" + strconv.FormatInt(p.ModTime.UnixNano(), 10)
 }
 
 func (t Tool) readAll(ctx context.Context, path string) ([]byte, error) {

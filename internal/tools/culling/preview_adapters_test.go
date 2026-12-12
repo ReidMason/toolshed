@@ -104,3 +104,56 @@ func gradientJPEG(t *testing.T, w, h int, flip bool) []byte {
 	}
 	return buf.Bytes()
 }
+
+// sonyLikeRaw mimics an ARW: IFD0 with a preview, orientation and a SubIFD holding a JPEG-compressed
+// strip of lossless raw data that is far larger than any preview and not decodable as a baseline JPEG.
+func sonyLikeRaw(orientation uint16, preview []byte) []byte {
+	order := binary.LittleEndian
+	rawStrip := append([]byte{0xFF, 0xD8, 0xFF, 0xC3, 0x00, 0x08}, bytes.Repeat([]byte{0x11}, 200_000)...)
+	const ifd0Len, subLen = 2 + 4*12 + 4, 2 + 3*12 + 4
+	sub := 8 + ifd0Len
+	previewOff := sub + subLen
+	stripOff := previewOff + len(preview)
+	var b bytes.Buffer
+	b.WriteString("II")
+	put := func(v ...any) {
+		for _, x := range v {
+			mustWrite(&b, order, x)
+		}
+	}
+	put(uint16(42), uint32(8))
+	put(uint16(4))
+	put(uint16(tagOrientation), uint16(3), uint32(1), uint32(orientation))
+	put(uint16(tagSubIFDs), uint16(4), uint32(1), uint32(sub))
+	put(uint16(tagJPEGOffset), uint16(4), uint32(1), uint32(previewOff))
+	put(uint16(tagJPEGLength), uint16(4), uint32(1), uint32(len(preview)))
+	put(uint32(0))
+	put(uint16(3))
+	put(uint16(tagCompression), uint16(3), uint32(1), uint32(7))
+	put(uint16(tagStripOffsets), uint16(4), uint32(1), uint32(stripOff))
+	put(uint16(tagStripCounts), uint16(4), uint32(1), uint32(len(rawStrip)))
+	put(uint32(0))
+	b.Write(preview)
+	b.Write(rawStrip)
+	return b.Bytes()
+}
+
+func TestEmbeddedPreviewReaderIgnoresUndecodableJpegCompressedRawData(t *testing.T) {
+	preview := testJPEG(t, 1616, 1080)
+	got, err := EmbeddedPreviewReader{}.Preview(bytes.NewReader(sonyLikeRaw(1, preview)))
+	if err != nil || !bytes.Equal(got, preview) {
+		t.Fatalf("got %d bytes, %v; want the %d byte preview", len(got), err, len(preview))
+	}
+}
+
+func TestEmbeddedPreviewReaderUprightsPortraitsFromTheRawOrientation(t *testing.T) {
+	landscape := testJPEG(t, 600, 400)
+	got, err := EmbeddedPreviewReader{}.Preview(bytes.NewReader(sonyLikeRaw(6, landscape)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(got))
+	if err != nil || cfg.Width != 400 || cfg.Height != 600 {
+		t.Fatalf("got %+v, %v; want 400x600", cfg, err)
+	}
+}
