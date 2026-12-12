@@ -45,23 +45,23 @@ A single shot taken by the camera, usually a RAW file. A JPEG with the same name
 _Avoid_: Image, picture, file
 
 **Burst**:
-A run of Photos taken in quick succession, grouped by how close together they were taken. A Photo with no neighbours is a Burst of one.
+A run of Photos taken in quick succession, grouped by how close together they were taken. A Photo with no neighbours is a Burst of one. A Burst is known by its chronological number (Burst 1, 2, 3), which can change when a Scan finds earlier Photos.
 _Avoid_: Group, series, sequence
 
-**Cluster**:
-A set of neighbouring Bursts that look alike, such as repeated quick runs at the same subject separated by a brief pause. A Cluster is the unit the user picks from.
-_Avoid_: Group, scene, batch
-
 **Pick**:
-A Photo chosen to keep from its Cluster. A Cluster can have any number of Picks, including none.
+A Photo chosen to keep from its Burst. A Burst can have any number of Picks, including none.
 _Avoid_: Favourite, select, keeper
 
-**Done**:
-The state of a Cluster once the user has confirmed they have finished picking from it. A Done Cluster with no Picks has been rejected; one that is not Done is simply unreviewed. A Cluster stops being Done when a new Photo joins it.
-_Avoid_: Reviewed, completed
+**Reviewed**:
+The state of a Burst the user has dealt with: it has at least one Pick, or the user marked it Reviewed without picking anything. A Burst that is not Reviewed is unreviewed. A Burst stops being Reviewed when a new Photo joins it.
+_Avoid_: Done, completed, rejected
+
+**Review mode**:
+Going through the Bursts one at a time in chronological order, picking Photos from each, and moving forwards or backwards between them. Picks made earlier stay selected.
+_Avoid_: Gallery, slideshow
 
 **Scan**:
-A manual action that finds new Photos in the Incoming directory and sorts them into Bursts and Clusters.
+A manual action that finds new Photos in the Incoming directory and sorts them into Bursts.
 _Avoid_: Import, ingest, sync
 
 **Incoming**:
