@@ -9,6 +9,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -80,14 +82,21 @@ func pairPhotos(files []VolumeFile) []Photo {
 	return photos
 }
 
-func (t Tool) scan(ctx context.Context) (ScanResult, error) {
+type scanItem struct {
+	photo       Photo
+	exists      bool
+	needsRead   bool
+	err         error
+	built       bool
+	captureTime time.Duration
+	warmTime    time.Duration
+}
+
+func (t Tool) scan(ctx context.Context, progress func(processed, total int)) (ScanResult, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
 	start := time.Now()
-	var captureDur, warmDur, saveDur time.Duration
-	var warmed int
-
 	files, err := t.volume.List(ctx)
 	if err != nil {
 		return ScanResult{}, fmt.Errorf("list incoming: %w", err)
@@ -105,6 +114,7 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 
 	res := ScanResult{Unreadable: []Unreadable{}}
 	present := map[string]bool{}
+	var items []*scanItem
 	for _, p := range pairPhotos(files) {
 		present[p.Path] = true
 		old, exists := byPath[p.Path]
@@ -118,28 +128,35 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 			} else {
 				res.Unchanged++
 			}
-			t.warmPreviews(ctx, kept)
+			items = append(items, &scanItem{photo: kept})
 			continue
 		}
-		captureStart := time.Now()
-		captured, err := t.captureTime(ctx, p.Path)
-		captureDur += time.Since(captureStart)
-		if err != nil {
-			res.Unreadable = append(res.Unreadable, Unreadable{Path: p.Path, Error: err.Error()})
+		items = append(items, &scanItem{photo: p, exists: exists, needsRead: true})
+	}
+	progress(0, len(items))
+	t.prepare(ctx, items, progress)
+
+	var captureDur, warmDur, saveDur time.Duration
+	var built int
+	for _, it := range items {
+		captureDur += it.captureTime
+		warmDur += it.warmTime
+		if it.built {
+			built++
+		}
+		if !it.needsRead {
 			continue
 		}
-		p.CapturedAt = captured
-		warmStart := time.Now()
-		if t.warmPreviews(ctx, p) {
-			warmed++
-			warmDur += time.Since(warmStart)
+		if it.err != nil {
+			res.Unreadable = append(res.Unreadable, Unreadable{Path: it.photo.Path, Error: it.err.Error()})
+			continue
 		}
 		saveStart := time.Now()
-		if err := t.repo.Save(ctx, p); err != nil {
+		if err := t.repo.Save(ctx, it.photo); err != nil {
 			return ScanResult{}, err
 		}
 		saveDur += time.Since(saveStart)
-		if exists {
+		if it.exists {
 			res.Changed++
 		} else {
 			res.Added++
@@ -158,10 +175,50 @@ func (t Tool) scan(ctx context.Context) (ScanResult, error) {
 	t.dropPreviews(vanished)
 	res.Removed = len(vanished)
 	slog.InfoContext(ctx, "culling scan finished",
-		"total", time.Since(start), "list", listDur, "capture_time", captureDur, "previews", warmDur, "save", saveDur,
+		"total", time.Since(start), "list", listDur, "workers", t.scanWorkers,
+		"capture_time_sum", captureDur, "previews_sum", warmDur, "save", saveDur,
 		"added", res.Added, "changed", res.Changed, "unchanged", res.Unchanged, "removed", res.Removed,
-		"unreadable", len(res.Unreadable), "previews_built", warmed)
+		"unreadable", len(res.Unreadable), "previews_built", built)
 	return res, nil
+}
+
+// prepare reads capture times and builds missing previews for every item, scanWorkers at a time.
+func (t Tool) prepare(ctx context.Context, items []*scanItem, progress func(processed, total int)) {
+	var done atomic.Int64
+	work := make(chan *scanItem)
+	var wg sync.WaitGroup
+	for range min(t.scanWorkers, len(items)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for it := range work {
+				t.prepareItem(ctx, it)
+				progress(int(done.Add(1)), len(items))
+			}
+		}()
+	}
+	for _, it := range items {
+		work <- it
+	}
+	close(work)
+	wg.Wait()
+}
+
+func (t Tool) prepareItem(ctx context.Context, it *scanItem) {
+	if it.needsRead {
+		start := time.Now()
+		captured, err := t.captureTime(ctx, it.photo.Path)
+		it.captureTime = time.Since(start)
+		if err != nil {
+			it.err = err
+			return
+		}
+		it.photo.CapturedAt = captured
+	}
+	start := time.Now()
+	if it.built = t.warmPreviews(ctx, it.photo); it.built {
+		it.warmTime = time.Since(start)
+	}
 }
 
 // A failed warm is retried on the next Scan or request.

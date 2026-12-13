@@ -28,14 +28,24 @@ paths:
   /api/culling/scan:
     post:
       operationId: scanIncoming
-      summary: Scan Incoming for new, changed and vanished Photos (Culling Tool, present only when DATA_DIR is set)
+      summary: Start a background Scan of Incoming for new, changed and vanished Photos, unless one is already running (Culling Tool, present only when DATA_DIR is set)
       responses:
-        "200":
-          description: What the Scan found
+        "202":
+          description: The Scan's status right after starting, or of the Scan already running
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ScanResult"
+                $ref: "#/components/schemas/ScanStatus"
+    get:
+      operationId: getScanStatus
+      summary: Get the progress of the background Scan, and the result of the last one (Culling Tool, present only when DATA_DIR is set)
+      responses:
+        "200":
+          description: The Scan's status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScanStatus"
   /api/culling/bursts:
     get:
       operationId: listBursts
@@ -1078,6 +1088,23 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/UnreadableFile"
+    ScanStatus:
+      type: object
+      required: [state, processed, total]
+      properties:
+        state:
+          type: string
+          enum: [idle, running, done, failed]
+        processed:
+          type: integer
+          description: Photos prepared so far
+        total:
+          type: integer
+          description: Photos the Scan is preparing; 0 until the Scan has listed Incoming
+        result:
+          description: What the Scan found; present once state is done
+          allOf:
+            - $ref: "#/components/schemas/ScanResult"
     DuplicatePaths:
       type: object
       required: [error, paths]

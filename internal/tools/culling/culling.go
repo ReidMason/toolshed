@@ -6,15 +6,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 
 	"github.com/ReidMason/toolshed/internal/httpx"
 )
+
+const defaultScanWorkers = 4
 
 // DefaultBurstGap is the largest capture-time gap between neighbouring Photos in one Burst.
 const DefaultBurstGap = 2 * time.Second
@@ -33,8 +35,10 @@ type Tool struct {
 	repo     Repository
 	burstGap time.Duration
 	// mu serialises every list-modify-save of a Photo: scan, pick, unpick and marking reviewed.
-	mu       *sync.Mutex
-	selected Selected
+	mu          *sync.Mutex
+	selected    Selected
+	job         *scanJob
+	scanWorkers int
 }
 
 // Option overrides a default adapter or threshold.
@@ -48,6 +52,9 @@ func WithRawReader(r RawReader) Option { return func(t *Tool) { t.reader = r } }
 
 // WithRepository replaces the in-memory Photo repository.
 func WithRepository(r Repository) Option { return func(t *Tool) { t.repo = r } }
+
+// WithScanWorkers overrides how many Photos a Scan prepares at once.
+func WithScanWorkers(n int) Option { return func(t *Tool) { t.scanWorkers = max(1, n) } }
 
 // WithBurstGap overrides DefaultBurstGap.
 func WithBurstGap(d time.Duration) Option { return func(t *Tool) { t.burstGap = d } }
@@ -69,6 +76,9 @@ func New(dataDir string, opts ...Option) (Tool, error) {
 		burstGap: DefaultBurstGap,
 		mu:       &sync.Mutex{},
 		selected: NewDirectorySelected(filepath.Join(root, "selected")),
+		job:      &scanJob{status: ScanStatus{State: ScanIdle}},
+
+		scanWorkers: min(runtime.GOMAXPROCS(0), defaultScanWorkers),
 	}
 	for _, o := range opts {
 		o(&t)
@@ -81,7 +91,8 @@ func (Tool) ID() string { return "culling" }
 
 // Register adds the tool's routes to its own mux.
 func (t Tool) Register(mux *http.ServeMux) {
-	mux.HandleFunc("POST /scan", t.handleScan)
+	mux.HandleFunc("POST /scan", t.handleStartScan)
+	mux.HandleFunc("GET /scan", t.handleScanStatus)
 	mux.HandleFunc("GET /bursts", t.handleListBursts)
 	mux.HandleFunc("GET /bursts/{number}", t.handleGetBurst)
 	mux.HandleFunc("POST /bursts/{number}/reviewed", t.handleMarkReviewed)
@@ -111,14 +122,15 @@ func viewOf(p Photo) photoView {
 	return photoView{Path: p.Path, Companion: p.Companion, CapturedAt: p.CapturedAt, Picked: p.Picked}
 }
 
-func (t Tool) handleScan(w http.ResponseWriter, r *http.Request) {
-	res, err := t.scan(r.Context())
-	if err != nil {
-		slog.ErrorContext(r.Context(), "culling scan", "error", err)
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		_ = json.NewEncoder(w).Encode(map[string]string{"error": "scan failed"})
-		return
-	}
-	httpx.WriteJSON(w, res)
+func (t Tool) handleStartScan(w http.ResponseWriter, _ *http.Request) {
+	status := t.job.start(func(progress func(processed, total int)) (ScanResult, error) {
+		return t.scan(context.Background(), progress)
+	})
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusAccepted)
+	_ = json.NewEncoder(w).Encode(status)
+}
+
+func (t Tool) handleScanStatus(w http.ResponseWriter, _ *http.Request) {
+	httpx.WriteJSON(w, t.job.current())
 }

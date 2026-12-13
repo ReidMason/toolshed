@@ -210,6 +210,22 @@ export type ScanResult = {
     unreadable: Array<UnreadableFile>;
 };
 
+export type ScanStatus = {
+    state: 'idle' | 'running' | 'done' | 'failed';
+    /**
+     * Photos prepared so far
+     */
+    processed: number;
+    /**
+     * Photos the Scan is preparing; 0 until the Scan has listed Incoming
+     */
+    total: number;
+    /**
+     * What the Scan found; present once state is done
+     */
+    result?: ScanResult;
+};
+
 export type DuplicatePaths = {
     error: string;
     /**
@@ -280,6 +296,22 @@ export type ListToolsResponses = {
 
 export type ListToolsResponse = ListToolsResponses[keyof ListToolsResponses];
 
+export type GetScanStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/culling/scan';
+};
+
+export type GetScanStatusResponses = {
+    /**
+     * The Scan's status
+     */
+    200: ScanStatus;
+};
+
+export type GetScanStatusResponse = GetScanStatusResponses[keyof GetScanStatusResponses];
+
 export type ScanIncomingData = {
     body?: never;
     path?: never;
@@ -289,9 +321,9 @@ export type ScanIncomingData = {
 
 export type ScanIncomingResponses = {
     /**
-     * What the Scan found
+     * The Scan's status right after starting, or of the Scan already running
      */
-    200: ScanResult;
+    202: ScanStatus;
 };
 
 export type ScanIncomingResponse = ScanIncomingResponses[keyof ScanIncomingResponses];
