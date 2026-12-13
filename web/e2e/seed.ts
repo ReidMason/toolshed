@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { APIRequestContext } from "@playwright/test";
+import { expect, type APIRequestContext } from "@playwright/test";
 
 const longName = "an-extremely-long-name-".repeat(12);
 const longPath = `${"deeply/nested/directory/".repeat(8)}${"very-long-file-name-".repeat(6)}.txt`;
@@ -93,13 +93,20 @@ export async function seedCullingPhotos(request: APIRequestContext): Promise<{ b
     mkdirSync(dirname(join(incoming, path)), { recursive: true });
     writeFileSync(join(incoming, path), tiffCaptured(stamp));
   }
-  await request.post("/api/culling/scan");
+  await scanAndWait(request);
   const { bursts } = (await (await request.get("/api/culling/bursts")).json()) as { bursts: { number: number; photoCount: number }[] };
   return { burstNumber: bursts.find((b) => b.photoCount === 2)!.number };
+}
+
+async function scanAndWait(request: APIRequestContext) {
+  await request.post("/api/culling/scan");
+  await expect
+    .poll(async () => ((await (await request.get("/api/culling/scan")).json()) as { state: string }).state)
+    .toBe("done");
 }
 
 export async function seedNewLastBurst(request: APIRequestContext, name: string, stamp: string) {
   const incoming = join(process.env.E2E_DATA_DIR!, "culling", "incoming");
   writeFileSync(join(incoming, name), tiffCaptured(stamp));
-  await request.post("/api/culling/scan");
+  await scanAndWait(request);
 }

@@ -1,7 +1,6 @@
 package server_test
 
 import (
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -185,21 +184,15 @@ func TestAMissingCopyOfAPairUnpicksItAndRemovesTheOtherCopySoRepickingMakesNoDup
 	}
 }
 
-func TestScanFailureIsAJSONError(t *testing.T) {
+func TestScanFailureIsReportedAsAFailedStatus(t *testing.T) {
 	vol := newFakeVolume()
 	vol.listErr = errors.New("disk gone")
 	srv := cullingServer(t, vol)
 
-	resp, err := srv.Client().Post(srv.URL+"/api/culling/scan", "application/json", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	var body struct {
-		Error string `json:"error"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil || resp.StatusCode != http.StatusInternalServerError || body.Error == "" {
-		t.Fatalf("status = %d body = %+v err = %v", resp.StatusCode, body, err)
+	startScan(t, srv)
+
+	if st := waitForScan(t, srv); st.State != "failed" || st.Result != nil {
+		t.Fatalf("status = %+v", st)
 	}
 }
 

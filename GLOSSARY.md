@@ -61,7 +61,7 @@ Going through the Bursts one at a time in chronological order, picking Photos fr
 _Avoid_: Gallery, slideshow
 
 **Scan**:
-A manual action that finds new Photos in the Incoming directory and sorts them into Bursts.
+A manual action that finds new Photos in the Incoming directory and sorts them into Bursts. It runs in the background and reports progress.
 _Avoid_: Import, ingest, sync
 
 **Incoming**:

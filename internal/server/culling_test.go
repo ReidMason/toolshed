@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -71,9 +72,11 @@ func TestCullingCreatesItsSubdirectoriesUnderTheDataDirectory(t *testing.T) {
 }
 
 type fakeVolume struct {
+	mu      sync.Mutex
 	files   map[string]fakeFile
 	edits   int
 	opens   int
+	lists   int
 	listErr error
 }
 
@@ -85,11 +88,16 @@ type fakeFile struct {
 func newFakeVolume() *fakeVolume { return &fakeVolume{files: map[string]fakeFile{}} }
 
 func (v *fakeVolume) add(path, content string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
 	v.edits++
 	v.files[path] = fakeFile{content: content, mtime: time.Date(2024, 1, 1, 0, 0, v.edits, 0, time.UTC)}
 }
 
 func (v *fakeVolume) List(context.Context) ([]culling.VolumeFile, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.lists++
 	if v.listErr != nil {
 		return nil, v.listErr
 	}
@@ -101,6 +109,8 @@ func (v *fakeVolume) List(context.Context) ([]culling.VolumeFile, error) {
 }
 
 func (v *fakeVolume) Open(_ context.Context, path string) (io.ReadCloser, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
 	v.opens++
 	f, ok := v.files[path]
 	if !ok {
@@ -162,9 +172,49 @@ func cullingServerWithRepo(t *testing.T, vol *fakeVolume, repo culling.Repositor
 	return newTestServer(t, testAssets, tool)
 }
 
+type scanStatus struct {
+	State     string      `json:"state"`
+	Processed int         `json:"processed"`
+	Total     int         `json:"total"`
+	Result    *scanResult `json:"result"`
+}
+
+func scanStatusOf(t *testing.T, srv *httptest.Server) scanStatus {
+	t.Helper()
+	_, body := get(t, srv, "/api/culling/scan")
+	var out scanStatus
+	if err := json.Unmarshal([]byte(body), &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func startScan(t *testing.T, srv *httptest.Server) scanStatus {
+	t.Helper()
+	return postJSON[scanStatus](t, srv, "/api/culling/scan", http.StatusAccepted)
+}
+
+func waitForScan(t *testing.T, srv *httptest.Server) scanStatus {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if st := scanStatusOf(t, srv); st.State == "done" || st.State == "failed" {
+			return st
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	t.Fatal("scan did not finish")
+	return scanStatus{}
+}
+
 func scan(t *testing.T, srv *httptest.Server) scanResult {
 	t.Helper()
-	return postJSON[scanResult](t, srv, "/api/culling/scan", http.StatusOK)
+	startScan(t, srv)
+	st := waitForScan(t, srv)
+	if st.State != "done" || st.Result == nil {
+		t.Fatalf("scan state = %q", st.State)
+	}
+	return *st.Result
 }
 
 func bursts(t *testing.T, srv *httptest.Server) []burstSummary {

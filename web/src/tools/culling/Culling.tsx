@@ -1,41 +1,38 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Play, ScanSearch } from "lucide-react";
 
-import { scanIncoming } from "@/api/sdk.gen";
 import { PhotoImage } from "@/tools/culling/PhotoImage";
 import { firstUnreviewedNumber } from "@/tools/culling/lib/firstUnreviewed";
-import { burstsKey } from "@/tools/culling/lib/queryKeys";
 import { scanSummary } from "@/tools/culling/lib/scanSummary";
 import { useBursts } from "@/tools/culling/lib/useBursts";
+import { useScan, type Scan } from "@/tools/culling/lib/useScan";
 
-function ScanButton() {
-  const queryClient = useQueryClient();
-  const scan = useMutation({
-    mutationFn: async () => {
-      const { data } = await scanIncoming({ throwOnError: true });
-      return data;
-    },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: burstsKey }),
-  });
+function ScanButton({ scan }: { scan: Scan }) {
+  const { status } = scan;
+  const result = status?.state === "done" ? status.result : undefined;
 
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <button
         type="button"
-        disabled={scan.isPending}
-        onClick={() => scan.mutate()}
+        disabled={scan.scanning}
+        onClick={scan.start}
         className="inline-flex min-h-11 w-fit items-center gap-1.5 rounded-md bg-sky-600 px-4 font-medium text-white hover:bg-sky-500 disabled:opacity-60"
       >
         <ScanSearch className="h-4 w-4" aria-hidden />
-        {scan.isPending ? "Scanning" : "Scan"}
+        {scan.scanning ? "Scanning" : "Scan"}
       </button>
-      {scan.data && (
+      {status?.state === "running" && (
+        <p role="status" className="text-sm text-slate-300">
+          {status.total > 0 ? `Scanning ${status.processed} of ${status.total} Photos` : "Scanning"}
+        </p>
+      )}
+      {result && (
         <div role="status" className="flex min-w-0 flex-col gap-1 text-sm text-slate-300">
-          <p>{scanSummary(scan.data)}</p>
-          {scan.data.unreadable.length > 0 && (
+          <p>{scanSummary(result)}</p>
+          {result.unreadable.length > 0 && (
             <ul className="flex flex-col gap-1 text-red-400">
-              {scan.data.unreadable.map((file) => (
+              {result.unreadable.map((file) => (
                 <li key={file.path} className="min-w-0 truncate" title={`${file.path}: ${file.error}`}>
                   {file.path}: {file.error}
                 </li>
@@ -44,7 +41,7 @@ function ScanButton() {
           )}
         </div>
       )}
-      {scan.error && (
+      {(scan.startFailed || status?.state === "failed") && (
         <p role="alert" className="text-sm text-red-400">
           Scan failed
         </p>
@@ -53,9 +50,10 @@ function ScanButton() {
   );
 }
 
-function BurstList() {
+function BurstList({ scanning }: { scanning: boolean }) {
   const { data, error, isPending } = useBursts();
 
+  if (scanning) return <p className="text-slate-400">Previews are being rebuilt</p>;
   if (isPending) return <p className="text-slate-400">Loading</p>;
   if (error) return <p className="text-red-400">Backend unavailable</p>;
   if (data.length === 0) {
@@ -109,11 +107,12 @@ function BurstList() {
 }
 
 export function Culling() {
+  const scan = useScan();
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <h1 className="text-2xl font-semibold">Culling</h1>
-      <ScanButton />
-      <BurstList />
+      <ScanButton scan={scan} />
+      <BurstList scanning={scan.scanning} />
     </div>
   );
 }

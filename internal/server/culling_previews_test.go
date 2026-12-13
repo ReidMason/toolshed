@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -42,11 +43,14 @@ func (fixedTimeReader) CaptureTime(io.Reader) (time.Time, error) {
 
 type fakePreviewReader struct {
 	previews map[string][]byte
+	mu       sync.Mutex
 	calls    int
 }
 
 func (f *fakePreviewReader) Preview(r io.Reader) ([]byte, error) {
+	f.mu.Lock()
 	f.calls++
+	f.mu.Unlock()
 	b, err := io.ReadAll(r)
 	if err != nil {
 		return nil, err
