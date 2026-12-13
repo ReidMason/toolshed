@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"image"
 	"image/color"
@@ -235,5 +236,38 @@ func TestRescanRegeneratesPreviewsThatFailedWhenFirstScanned(t *testing.T) {
 	calls := previews.calls
 	if resp, _ := getBytes(t, srv, photoURL("thumbnail", "DSC0001.ARW")); resp.StatusCode != http.StatusOK || previews.calls != calls {
 		t.Fatalf("thumbnail status = %d, extractions after rescan = %d", resp.StatusCode, previews.calls-calls)
+	}
+}
+
+// microsecondRepo stores times at Postgres TIMESTAMPTZ precision.
+type microsecondRepo struct{ *culling.MemoryRepository }
+
+func (r microsecondRepo) Save(ctx context.Context, p culling.Photo) error {
+	p.ModTime = p.ModTime.Truncate(time.Microsecond)
+	p.CompanionModTime = p.CompanionModTime.Truncate(time.Microsecond)
+	return r.MemoryRepository.Save(ctx, p)
+}
+
+func TestFilesWithNanosecondModTimesAreUnchangedAndKeepTheirPreviewsOnceStored(t *testing.T) {
+	vol := newFakeVolume()
+	vol.add("DSC0001.ARW", "dsc1")
+	f := vol.files["DSC0001.ARW"]
+	f.mtime = f.mtime.Add(123456789 * time.Nanosecond)
+	vol.files["DSC0001.ARW"] = f
+	previews := &fakePreviewReader{previews: map[string][]byte{"dsc1": solidJPEG(t, 1200, 800)}}
+	tool, err := culling.New(t.TempDir(), culling.WithVolume(vol), culling.WithRawReader(fixedTimeReader{}),
+		culling.WithPreviewReader(previews), culling.WithRepository(microsecondRepo{culling.NewMemoryRepository()}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := newTestServer(t, testAssets, tool)
+
+	scan(t, srv)
+	if res := scan(t, srv); res.Unchanged != 1 || res.Changed != 0 {
+		t.Fatalf("rescan = %+v, want the photo unchanged", res)
+	}
+	getBytes(t, srv, photoURL("thumbnail", "DSC0001.ARW"))
+	if previews.calls != 1 {
+		t.Fatalf("previews extracted %d times, want 1", previews.calls)
 	}
 }
