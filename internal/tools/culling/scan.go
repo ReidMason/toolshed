@@ -37,6 +37,9 @@ func isJPEG(file string) bool {
 	return ext == ".jpg" || ext == ".jpeg"
 }
 
+// Postgres keeps microseconds; a finer mtime would never equal its stored copy.
+func storedTime(t time.Time) time.Time { return t.Truncate(time.Microsecond) }
+
 func pairPhotos(files []VolumeFile) []Photo {
 	type group struct{ raws, jpegs []VolumeFile }
 	groups := map[string]*group{}
@@ -65,16 +68,16 @@ func pairPhotos(files []VolumeFile) []Photo {
 		g := groups[key]
 		if len(g.raws) == 0 {
 			for _, j := range g.jpegs {
-				photos = append(photos, Photo{Path: j.Path, Size: j.Size, ModTime: j.ModTime})
+				photos = append(photos, Photo{Path: j.Path, Size: j.Size, ModTime: storedTime(j.ModTime)})
 			}
 			continue
 		}
 		for i, r := range g.raws {
-			p := Photo{Path: r.Path, Size: r.Size, ModTime: r.ModTime}
+			p := Photo{Path: r.Path, Size: r.Size, ModTime: storedTime(r.ModTime)}
 			if i == 0 && len(g.jpegs) > 0 {
 				p.Companion = g.jpegs[0].Path
 				p.CompanionSize = g.jpegs[0].Size
-				p.CompanionModTime = g.jpegs[0].ModTime
+				p.CompanionModTime = storedTime(g.jpegs[0].ModTime)
 			}
 			photos = append(photos, p)
 		}
