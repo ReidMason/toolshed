@@ -157,3 +157,29 @@ func TestEmbeddedPreviewReaderUprightsPortraitsFromTheRawOrientation(t *testing.
 		t.Fatalf("got %+v, %v; want 400x600", cfg, err)
 	}
 }
+
+type countingFile struct {
+	*bytes.Reader
+	read int
+}
+
+func (c *countingFile) ReadAt(p []byte, off int64) (int, error) {
+	n, err := c.Reader.ReadAt(p, off)
+	c.read += n
+	return n, err
+}
+
+func TestEmbeddedPreviewReaderReadsOnlyTheIFDsAndThePreviewFromASeekableFile(t *testing.T) {
+	thumb, preview := testJPEG(t, 160, 120), testJPEG(t, 1620, 1080)
+	sensorData := make([]byte, 8<<20)
+	file := &countingFile{Reader: bytes.NewReader(append(tiffRaw(binary.LittleEndian, thumb, preview), sensorData...))}
+
+	got, err := EmbeddedPreviewReader{}.Preview(file)
+
+	if err != nil || !bytes.Equal(got, preview) {
+		t.Fatalf("got %d bytes, %v; want the %d byte preview", len(got), err, len(preview))
+	}
+	if limit := len(preview) + len(thumb) + 4096; file.read > limit {
+		t.Fatalf("read %d bytes of a %d byte file, want at most %d", file.read, file.Len()+file.read, limit)
+	}
+}

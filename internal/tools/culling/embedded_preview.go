@@ -20,10 +20,63 @@ const (
 	maxIFDChain     = 8
 )
 
+// jpegHeaderWindow is how much of a candidate JPEG is read to learn its dimensions.
+const jpegHeaderWindow = 256 << 10
+
+// byteSource is random access to a RAW file's bytes, so only the IFDs and the chosen JPEG need reading.
+type byteSource interface {
+	readAt(off int64, n int) ([]byte, bool)
+}
+
+type memSource []byte
+
+func (m memSource) readAt(off int64, n int) ([]byte, bool) {
+	if off < 0 || n < 0 || off+int64(n) > int64(len(m)) {
+		return nil, false
+	}
+	return m[off : off+int64(n)], true
+}
+
+type readerAtSource struct {
+	r    io.ReaderAt
+	size int64
+}
+
+func (s readerAtSource) readAt(off int64, n int) ([]byte, bool) {
+	if off < 0 || n < 0 || off+int64(n) > s.size {
+		return nil, false
+	}
+	buf := make([]byte, n)
+	read, err := s.r.ReadAt(buf, off)
+	return buf, read == n && (err == nil || errors.Is(err, io.EOF))
+}
+
+// randomAccess reports r as a byteSource when it supports ReadAt and Seek, leaving r at its start.
+func randomAccess(r io.Reader) (byteSource, bool) {
+	ra, ok := r.(io.ReaderAt)
+	seeker, seekable := r.(io.Seeker)
+	if !ok || !seekable {
+		return nil, false
+	}
+	size, err := seeker.Seek(0, io.SeekEnd)
+	if err != nil {
+		return nil, false
+	}
+	if _, err := seeker.Seek(0, io.SeekStart); err != nil {
+		return nil, false
+	}
+	return readerAtSource{r: ra, size: size}, true
+}
+
 // EmbeddedPreviewReader extracts the largest embedded JPEG, scanning non-TIFF containers for one.
 type EmbeddedPreviewReader struct{}
 
 func (EmbeddedPreviewReader) Preview(r io.Reader) ([]byte, error) {
+	if src, ok := randomAccess(r); ok {
+		if best, orientation := largestTIFFJPEG(src); best != nil {
+			return orient(best, orientation)
+		}
+	}
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return nil, err
@@ -31,7 +84,7 @@ func (EmbeddedPreviewReader) Preview(r io.Reader) ([]byte, error) {
 	if len(data) >= 2 && data[0] == 0xFF && data[1] == 0xD8 {
 		return data, nil
 	}
-	if best, orientation := largestTIFFJPEG(data); best != nil {
+	if best, orientation := largestTIFFJPEG(memSource(data)); best != nil {
 		return orient(best, orientation)
 	}
 	if best := largestScannedJPEG(data); best != nil {
@@ -40,12 +93,13 @@ func (EmbeddedPreviewReader) Preview(r io.Reader) ([]byte, error) {
 	return nil, errors.New("no embedded JPEG preview")
 }
 
-func largestTIFFJPEG(data []byte) ([]byte, uint16) {
-	if len(data) < 8 {
+func largestTIFFJPEG(src byteSource) ([]byte, uint16) {
+	head, ok := src.readAt(0, 8)
+	if !ok {
 		return nil, 1
 	}
 	var order binary.ByteOrder
-	switch string(data[:2]) {
+	switch string(head[:2]) {
 	case "II":
 		order = binary.LittleEndian
 	case "MM":
@@ -53,22 +107,27 @@ func largestTIFFJPEG(data []byte) ([]byte, uint16) {
 	default:
 		return nil, 1
 	}
-	var best []byte
+	var bestOff, bestLen int64
+	var bestWhole []byte
 	var bestArea int
 	orientation := uint16(1)
 	seen := map[uint32]bool{}
 	var walk func(off uint32, depth int)
 	walk = func(off uint32, depth int) {
-		for chain := 0; chain < maxIFDChain && off != 0 && !seen[off] && int64(off)+2 <= int64(len(data)); chain++ {
+		for chain := 0; chain < maxIFDChain && off != 0 && !seen[off]; chain++ {
 			seen[off] = true
-			count := int(order.Uint16(data[off:]))
-			end := int(off) + 2 + count*12
-			if end+4 > len(data) {
+			countBytes, ok := src.readAt(int64(off), 2)
+			if !ok {
+				return
+			}
+			count := int(order.Uint16(countBytes))
+			body, ok := src.readAt(int64(off)+2, count*12+4)
+			if !ok {
 				return
 			}
 			tags := map[uint16][]byte{}
 			for i := range count {
-				e := data[int(off)+2+i*12 : int(off)+14+i*12]
+				e := body[i*12 : i*12+12]
 				tags[order.Uint16(e)] = e
 			}
 			if depth == 0 && chain == 0 {
@@ -76,20 +135,35 @@ func largestTIFFJPEG(data []byte) ([]byte, uint16) {
 					orientation = uint16(scalar(order, e))
 				}
 			}
-			if c := jpegAt(data, order, tags); len(c) > 0 {
-				if cfg, err := jpeg.DecodeConfig(bytes.NewReader(c)); err == nil && cfg.Width*cfg.Height > bestArea {
-					best, bestArea = c, cfg.Width*cfg.Height
+			if jOff, jLen, ok := jpegLocation(src, order, tags); ok {
+				window, _ := src.readAt(jOff, int(min(jLen, jpegHeaderWindow)))
+				if cfg, err := jpeg.DecodeConfig(bytes.NewReader(window)); err == nil && cfg.Width*cfg.Height > bestArea {
+					bestOff, bestLen, bestArea = jOff, jLen, cfg.Width*cfg.Height
+					bestWhole = nil
+					if int64(len(window)) == jLen {
+						bestWhole = window
+					}
 				}
 			}
 			if e, ok := tags[tagSubIFDs]; ok && depth < maxIFDDepth {
-				for _, sub := range longValues(data, order, e) {
+				for _, sub := range longValues(src, order, e) {
 					walk(sub, depth+1)
 				}
 			}
-			off = order.Uint32(data[end:])
+			off = order.Uint32(body[count*12:])
 		}
 	}
-	walk(order.Uint32(data[4:8]), 0)
+	walk(order.Uint32(head[4:8]), 0)
+	if bestArea == 0 {
+		return nil, orientation
+	}
+	if bestWhole != nil {
+		return bestWhole, orientation
+	}
+	best, ok := src.readAt(bestOff, int(bestLen))
+	if !ok {
+		return nil, orientation
+	}
 	return best, orientation
 }
 
@@ -100,23 +174,26 @@ func scalar(order binary.ByteOrder, e []byte) uint32 {
 	return order.Uint32(e[8:12])
 }
 
-func longValues(data []byte, order binary.ByteOrder, e []byte) []uint32 {
+func longValues(src byteSource, order binary.ByteOrder, e []byte) []uint32 {
 	n := int(order.Uint32(e[4:8]))
 	if n == 1 {
 		return []uint32{order.Uint32(e[8:12])}
 	}
-	off := int(order.Uint32(e[8:12]))
-	if n < 0 || n > 16 || off < 0 || off+4*n > len(data) {
+	if n < 0 || n > 16 {
+		return nil
+	}
+	raw, ok := src.readAt(int64(order.Uint32(e[8:12])), 4*n)
+	if !ok {
 		return nil
 	}
 	out := make([]uint32, n)
 	for i := range out {
-		out[i] = order.Uint32(data[off+4*i:])
+		out[i] = order.Uint32(raw[4*i:])
 	}
 	return out
 }
 
-func jpegAt(data []byte, order binary.ByteOrder, tags map[uint16][]byte) []byte {
+func jpegLocation(src byteSource, order binary.ByteOrder, tags map[uint16][]byte) (int64, int64, bool) {
 	var off, length uint32
 	switch {
 	case tags[tagJPEGOffset] != nil && tags[tagJPEGLength] != nil:
@@ -125,12 +202,19 @@ func jpegAt(data []byte, order binary.ByteOrder, tags map[uint16][]byte) []byte 
 		(scalar(order, tags[tagCompression]) == 6 || scalar(order, tags[tagCompression]) == 7):
 		off, length = scalar(order, tags[tagStripOffsets]), scalar(order, tags[tagStripCounts])
 	default:
-		return nil
+		return 0, 0, false
 	}
-	if int64(off)+int64(length) > int64(len(data)) || length < 4 || data[off] != 0xFF || data[off+1] != 0xD8 {
-		return nil
+	if length < 4 {
+		return 0, 0, false
 	}
-	return data[off : off+length]
+	soi, ok := src.readAt(int64(off), 2)
+	if !ok || soi[0] != 0xFF || soi[1] != 0xD8 {
+		return 0, 0, false
+	}
+	if _, ok := src.readAt(int64(off)+int64(length)-1, 1); !ok {
+		return 0, 0, false
+	}
+	return int64(off), int64(length), true
 }
 
 func largestScannedJPEG(data []byte) []byte {
