@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/ReidMason/toolshed/internal/adapters/http/cullinghttp"
 	"github.com/ReidMason/toolshed/internal/tools/culling"
 )
 
@@ -21,7 +22,7 @@ func TestRescanDoesNotReadUnchangedFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := newTestServer(t, testAssets, tool)
+	srv := newTestServer(t, testAssets, cullinghttp.New(tool))
 	scan(t, srv)
 
 	vol.opens = 0

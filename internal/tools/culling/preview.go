@@ -5,10 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -130,30 +128,38 @@ func (t Tool) dropPreviews(paths []string) {
 	}
 }
 
-func (t Tool) servePhotoImage(file string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		p, err := t.findPhoto(r.Context(), r.URL.Query().Get("path"))
-		if errors.Is(err, errPhotoNotFound) {
-			http.NotFound(w, r)
-			return
-		}
-		if err != nil {
-			http.Error(w, "find photo failed", http.StatusInternalServerError)
-			return
-		}
-		dir, err := t.ensurePreviews(r.Context(), p)
-		if err != nil {
-			http.Error(w, fmt.Sprintf("no preview: %v", err), http.StatusNotFound)
-			return
-		}
-		f, err := os.Open(filepath.Join(dir, file))
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		defer func() { _ = f.Close() }()
-		w.Header().Set("Content-Type", "image/jpeg")
-		w.Header().Set("Cache-Control", "no-cache")
-		http.ServeContent(w, r, file, p.ModTime, f)
+// ImageKind selects which cached rendition of a Photo to serve.
+type ImageKind string
+
+// Renditions available through PhotoImage.
+const (
+	ImagePreview   ImageKind = previewFile
+	ImageThumbnail ImageKind = thumbFile
+)
+
+// ErrImageMissing is returned when the cached rendition cannot be opened.
+var ErrImageMissing = errors.New("image missing")
+
+// NoPreviewError means a Photo's preview could not be produced.
+type NoPreviewError struct{ Err error }
+
+func (e NoPreviewError) Error() string { return e.Err.Error() }
+
+func (e NoPreviewError) Unwrap() error { return e.Err }
+
+// PhotoImage opens the requested rendition of the Photo at photoPath, building the cache if needed.
+func (t Tool) PhotoImage(ctx context.Context, photoPath string, kind ImageKind) (*os.File, time.Time, error) {
+	p, err := t.findPhoto(ctx, photoPath)
+	if err != nil {
+		return nil, time.Time{}, err
 	}
+	dir, err := t.ensurePreviews(ctx, p)
+	if err != nil {
+		return nil, time.Time{}, NoPreviewError{Err: err}
+	}
+	f, err := os.Open(filepath.Join(dir, string(kind)))
+	if err != nil {
+		return nil, time.Time{}, ErrImageMissing
+	}
+	return f, p.ModTime, nil
 }

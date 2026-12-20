@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ReidMason/toolshed/internal/adapters/http/cullinghttp"
 	"github.com/ReidMason/toolshed/internal/tools/culling"
 )
 
@@ -68,7 +69,7 @@ func pickServer(t *testing.T, vol *fakeVolume, sel *fakeSelected) *httptest.Serv
 	if err != nil {
 		t.Fatal(err)
 	}
-	return newTestServer(t, testAssets, tool)
+	return newTestServer(t, testAssets, cullinghttp.New(tool))
 }
 
 func pickReq(t *testing.T, srv *httptest.Server, method, path string) (int, pickedPhoto) {

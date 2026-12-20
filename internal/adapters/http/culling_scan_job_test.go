@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ReidMason/toolshed/internal/adapters/http/cullinghttp"
 	"github.com/ReidMason/toolshed/internal/tools/culling"
 )
 
@@ -31,7 +32,7 @@ func TestScanRunsInTheBackgroundAndReportsItsResultWhenDone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := newTestServer(t, testAssets, tool)
+	srv := newTestServer(t, testAssets, cullinghttp.New(tool))
 
 	if st := scanStatusOf(t, srv); st.State != "idle" {
 		t.Fatalf("before any scan: %+v", st)
@@ -93,7 +94,7 @@ func TestScanPreparesSeveralPhotosAtOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := newTestServer(t, testAssets, tool)
+	srv := newTestServer(t, testAssets, cullinghttp.New(tool))
 
 	if res := scan(t, srv); res.Added != 3 {
 		t.Fatalf("scan = %+v", res)

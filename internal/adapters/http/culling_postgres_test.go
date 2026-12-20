@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ReidMason/toolshed/internal/tools/culling/postgres"
+	postgres "github.com/ReidMason/toolshed/internal/adapters/postgres/culling"
 )
 
 func postgresRepo(t *testing.T) *postgres.Repository {
