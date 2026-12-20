@@ -1,4 +1,4 @@
-package postgres_test
+package filespg_test
 
 import (
 	"context"
@@ -9,18 +9,18 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/ReidMason/toolshed/internal/adapters/postgres/files"
 	"github.com/ReidMason/toolshed/internal/tools/files"
-	"github.com/ReidMason/toolshed/internal/tools/files/postgres"
 )
 
-func openRepo(t *testing.T) *postgres.Repository {
+func openRepo(t *testing.T) *filespg.Repository {
 	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
 		t.Skip("TEST_DATABASE_URL not set")
 	}
 	ctx := context.Background()
-	repo, err := postgres.Open(ctx, url)
+	repo, err := filespg.Open(ctx, url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestListIsNewestFirst(t *testing.T) {
 
 func TestOpenIsIdempotent(t *testing.T) {
 	repo := openRepo(t)
-	again, err := postgres.Open(context.Background(), os.Getenv("TEST_DATABASE_URL"))
+	again, err := filespg.Open(context.Background(), os.Getenv("TEST_DATABASE_URL"))
 	if err != nil {
 		t.Fatal(err)
 	}

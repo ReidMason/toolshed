@@ -45,7 +45,8 @@ type File struct {
 	Key  string
 }
 
-func (b Bundle) totalSize() int64 {
+// TotalSize is the combined size of the Bundle's Files.
+func (b Bundle) TotalSize() int64 {
 	var n int64
 	for _, f := range b.Files {
 		n += f.Size
