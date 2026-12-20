@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ReidMason/toolshed/internal/httpx"
+	"github.com/ReidMason/toolshed/internal/adapters/http/httpx"
 )
 
 const unlabelledDirectory = "unlabelled"

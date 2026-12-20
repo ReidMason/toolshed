@@ -3,7 +3,7 @@ package server
 import (
 	"net/http"
 
-	"github.com/ReidMason/toolshed/internal/httpx"
+	"github.com/ReidMason/toolshed/internal/adapters/http/httpx"
 	"github.com/ReidMason/toolshed/internal/tools/cameraingester"
 	"github.com/ReidMason/toolshed/internal/tools/files"
 	"github.com/ReidMason/toolshed/internal/tools/snippets"

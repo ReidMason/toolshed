@@ -10,8 +10,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ReidMason/toolshed/internal/adapters/http"
 	"github.com/ReidMason/toolshed/internal/config"
-	"github.com/ReidMason/toolshed/internal/server"
 	"github.com/ReidMason/toolshed/internal/tools/cameraingester"
 	ingesterpg "github.com/ReidMason/toolshed/internal/tools/cameraingester/postgres"
 	"github.com/ReidMason/toolshed/internal/tools/culling"
