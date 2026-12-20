@@ -13,6 +13,7 @@ import (
 	"github.com/ReidMason/toolshed/internal/adapters/http"
 	filespg "github.com/ReidMason/toolshed/internal/adapters/postgres/files"
 	"github.com/ReidMason/toolshed/internal/adapters/s3"
+	snippetspg "github.com/ReidMason/toolshed/internal/adapters/postgres/snippets"
 	"github.com/ReidMason/toolshed/internal/config"
 	"github.com/ReidMason/toolshed/internal/tools/cameraingester"
 	ingesterpg "github.com/ReidMason/toolshed/internal/tools/cameraingester/postgres"
@@ -20,7 +21,6 @@ import (
 	cullingpg "github.com/ReidMason/toolshed/internal/tools/culling/postgres"
 	"github.com/ReidMason/toolshed/internal/tools/files"
 	"github.com/ReidMason/toolshed/internal/tools/snippets"
-	snippetspg "github.com/ReidMason/toolshed/internal/tools/snippets/postgres"
 	"github.com/ReidMason/toolshed/web"
 )
 

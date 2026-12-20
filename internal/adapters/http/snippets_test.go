@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ReidMason/toolshed/internal/adapters/http"
 	"github.com/ReidMason/toolshed/internal/tools/snippets"
 )
 
@@ -20,7 +21,7 @@ type snippetJSON struct {
 
 func newSnippetsServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	return newTestServer(t, testAssets, snippets.New(snippets.NewMemoryRepository()))
+	return newTestServer(t, testAssets, server.NewSnippetsTool(snippets.NewService(snippets.NewMemoryRepository())))
 }
 
 func saveSnippet(t *testing.T, srv *httptest.Server, name, content string) (*http.Response, snippetJSON) {

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ReidMason/toolshed/internal/adapters/http"
 	"github.com/ReidMason/toolshed/internal/tools/culling"
 	"github.com/ReidMason/toolshed/internal/tools/snippets"
 )
@@ -35,7 +36,7 @@ func TestCullingIsOfferedWhenTheDataDirectoryIsConfigured(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := newTestServer(t, testAssets, snippets.New(snippets.NewMemoryRepository()), tool)
+	srv := newTestServer(t, testAssets, server.NewSnippetsTool(snippets.NewService(snippets.NewMemoryRepository())), tool)
 
 	_, body := get(t, srv, "/api/tools")
 	if tools := mountedTools(t, body); !slices.Contains(tools, "culling") || !slices.Contains(tools, "snippets") {
@@ -48,7 +49,7 @@ func TestCullingIsOfferedWhenTheDataDirectoryIsConfigured(t *testing.T) {
 }
 
 func TestCullingIsNotOfferedWithoutADataDirectory(t *testing.T) {
-	srv := newTestServer(t, testAssets, snippets.New(snippets.NewMemoryRepository()))
+	srv := newTestServer(t, testAssets, server.NewSnippetsTool(snippets.NewService(snippets.NewMemoryRepository())))
 
 	_, body := get(t, srv, "/api/tools")
 	if tools := mountedTools(t, body); slices.Contains(tools, "culling") {

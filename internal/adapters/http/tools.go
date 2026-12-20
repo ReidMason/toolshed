@@ -35,7 +35,7 @@ func DefaultTools(repo files.Repository, store files.ObjectStore, snippetRepo sn
 	}
 	return []Tool{
 		NewFilesTool(store, repo),
-		snippets.New(snippetRepo),
+		NewSnippetsTool(snippets.NewService(snippetRepo)),
 		cameraingester.New(mediaDir, importRepo),
 	}
 }
