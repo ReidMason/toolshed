@@ -1,9 +1,8 @@
-// Package cameraingester is the Camera Ingester backend tool: it imports Media from a card by browser upload.
+// Package cameraingester is the HTTP adapter of the Camera Ingester tool: it imports Media from a card by browser upload.
 package cameraingester
 
 import (
 	"cmp"
-	cryptorand "crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -18,12 +17,13 @@ import (
 	"time"
 
 	"github.com/ReidMason/toolshed/internal/adapters/http/httpx"
+	ingester "github.com/ReidMason/toolshed/internal/tools/cameraingester"
 )
 
 // Tool is the Camera Ingester backend tool.
 type Tool struct {
-	dir  MediaDirectory
-	repo Repository
+	dir  ingester.MediaDirectory
+	repo ingester.Repository
 	now  func() time.Time
 	// startMu serialises the active-Import check with Import creation.
 	startMu *sync.Mutex
@@ -36,7 +36,7 @@ type Option func(*Tool)
 func WithClock(now func() time.Time) Option { return func(t *Tool) { t.now = now } }
 
 // New builds the Camera Ingester tool over the given Media directory and repository.
-func New(dir MediaDirectory, repo Repository, opts ...Option) Tool {
+func New(dir ingester.MediaDirectory, repo ingester.Repository, opts ...Option) Tool {
 	t := Tool{dir: dir, repo: repo, now: time.Now, startMu: &sync.Mutex{}}
 	for _, o := range opts {
 		o(&t)
@@ -67,21 +67,21 @@ func (t Tool) Register(mux *http.ServeMux) {
 }
 
 type importView struct {
-	ID           string         `json:"id"`
-	Name         string         `json:"name"`
-	Status       Status         `json:"status"`
-	Directory    string         `json:"directory"`
-	CameraID     *string        `json:"cameraId"`
-	CameraName   *string        `json:"cameraName"`
-	CreatedAt    time.Time      `json:"createdAt"`
-	MediaCount   int            `json:"mediaCount"`
-	TotalSize    int64          `json:"totalSize"`
-	ByType       map[string]int `json:"byType"`
-	Ignored      map[string]int `json:"ignored"`
-	FailedCount  int            `json:"failedCount"`
-	Failed       []failedView   `json:"failed"`
-	SkippedCount int            `json:"skippedCount"`
-	Skipped      []skippedView  `json:"skipped"`
+	ID           string          `json:"id"`
+	Name         string          `json:"name"`
+	Status       ingester.Status `json:"status"`
+	Directory    string          `json:"directory"`
+	CameraID     *string         `json:"cameraId"`
+	CameraName   *string         `json:"cameraName"`
+	CreatedAt    time.Time       `json:"createdAt"`
+	MediaCount   int             `json:"mediaCount"`
+	TotalSize    int64           `json:"totalSize"`
+	ByType       map[string]int  `json:"byType"`
+	Ignored      map[string]int  `json:"ignored"`
+	FailedCount  int             `json:"failedCount"`
+	Failed       []failedView    `json:"failed"`
+	SkippedCount int             `json:"skippedCount"`
+	Skipped      []skippedView   `json:"skipped"`
 }
 
 type skippedView struct {
@@ -94,17 +94,17 @@ type failedView struct {
 	Reason string `json:"reason"`
 }
 
-func viewOf(imp Import, cameras []Camera) importView {
+func viewOf(imp ingester.Import, cameras []ingester.Camera) importView {
 	v := importView{
 		ID: imp.ID, Name: imp.Name, Status: imp.Status, Directory: imp.Directory, CreatedAt: imp.CreatedAt,
 		ByType: map[string]int{}, Ignored: map[string]int{}, Failed: []failedView{},
 		Skipped: []skippedView{},
 	}
-	if i := slices.IndexFunc(cameras, func(c Camera) bool { return c.ID == imp.CameraID }); i >= 0 {
+	if i := slices.IndexFunc(cameras, func(c ingester.Camera) bool { return c.ID == imp.CameraID }); i >= 0 {
 		v.CameraID, v.CameraName = &cameras[i].ID, &cameras[i].Name
 	}
 	for _, m := range imp.Media {
-		if m.Status == MediaFailed {
+		if m.Status == ingester.MediaFailed {
 			v.Failed = append(v.Failed, failedView{Path: m.Path, Reason: m.Reason})
 			continue
 		}
@@ -145,7 +145,7 @@ func (t Tool) startImport(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, "list imports", err)
 		return
 	}
-	if slices.ContainsFunc(existing, func(imp Import) bool { return imp.Status == StatusImporting }) {
+	if slices.ContainsFunc(existing, func(imp ingester.Import) bool { return imp.Status == ingester.StatusImporting }) {
 		http.Error(w, "An Import is already in progress. Finish it before starting another.", http.StatusConflict)
 		return
 	}
@@ -170,12 +170,12 @@ func (t Tool) startImport(w http.ResponseWriter, r *http.Request) {
 	}
 	now := t.now().UTC()
 	stamp := now.Format("20060102-150405")
-	imp := Import{
-		ID:        newID(),
+	imp := ingester.Import{
+		ID:        ingester.NewID(),
 		Name:      stamp,
 		Directory: cameraDir + "/" + stamp,
 		CameraID:  req.CameraID,
-		Status:    StatusImporting,
+		Status:    ingester.StatusImporting,
 		CreatedAt: now,
 	}
 	if err := t.repo.Create(r.Context(), imp); err != nil {
@@ -187,7 +187,7 @@ func (t Tool) startImport(w http.ResponseWriter, r *http.Request) {
 	t.writeView(w, r, imp)
 }
 
-func (t Tool) writeView(w http.ResponseWriter, r *http.Request, imp Import) {
+func (t Tool) writeView(w http.ResponseWriter, r *http.Request, imp ingester.Import) {
 	cameras, err := t.repo.ListCameras(r.Context())
 	if err != nil {
 		serverError(w, r, "list cameras", err)
@@ -239,14 +239,14 @@ func (t Tool) completeImport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	ignored := make([]IgnoredFile, 0, len(req.Ignored))
+	ignored := make([]ingester.IgnoredFile, 0, len(req.Ignored))
 	for _, f := range req.Ignored {
-		p, ok := cleanMediaPath(f.Path)
-		if !ok || !validIgnoreReason(f.Reason) {
+		p, ok := ingester.CleanMediaPath(f.Path)
+		if !ok || !ingester.ValidIgnoreReason(f.Reason) {
 			http.Error(w, "invalid ignored file", http.StatusBadRequest)
 			return
 		}
-		ignored = append(ignored, IgnoredFile{Path: p, Reason: f.Reason})
+		ignored = append(ignored, ingester.IgnoredFile{Path: p, Reason: f.Reason})
 	}
 	id := r.PathValue("id")
 	imp, err := t.repo.Get(r.Context(), id)
@@ -254,11 +254,11 @@ func (t Tool) completeImport(w http.ResponseWriter, r *http.Request) {
 		writeRepoError(w, r, "get import", err)
 		return
 	}
-	if slices.ContainsFunc(imp.Media, func(m Media) bool { return m.Status != MediaVerified }) {
+	if slices.ContainsFunc(imp.Media, func(m ingester.Media) bool { return m.Status != ingester.MediaVerified }) {
 		http.Error(w, "import has unverified media", http.StatusConflict)
 		return
 	}
-	covered := coveredPaths(imp)
+	covered := ingester.CoveredPaths(imp)
 	if covered == 0 {
 		http.Error(w, "import has no media", http.StatusConflict)
 		return
@@ -278,17 +278,6 @@ func (t Tool) completeImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t.getImport(w, r)
-}
-
-func coveredPaths(imp Import) int {
-	seen := map[string]struct{}{}
-	for _, m := range imp.Media {
-		seen[m.Path] = struct{}{}
-	}
-	for _, f := range imp.Skipped {
-		seen[f.Path] = struct{}{}
-	}
-	return len(seen)
 }
 
 const hashHeader = "X-Content-SHA256"
@@ -355,7 +344,7 @@ func (t Tool) listVerified(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []verifiedView{}
 	for _, m := range imp.Media {
-		if m.Status == MediaVerified {
+		if m.Status == ingester.MediaVerified {
 			out = append(out, verifiedView{Path: m.Path, Size: m.Size, ModifiedAt: m.ModifiedAt})
 		}
 	}
@@ -368,7 +357,7 @@ func (t Tool) mediaOffset(w http.ResponseWriter, r *http.Request) {
 		writeRepoError(w, r, "get import", err)
 		return
 	}
-	cardPath, ok := cleanMediaPath(r.URL.Query().Get("path"))
+	cardPath, ok := ingester.CleanMediaPath(r.URL.Query().Get("path"))
 	if !ok {
 		http.Error(w, "invalid path", http.StatusBadRequest)
 		return
@@ -388,7 +377,7 @@ func (t Tool) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	cardPath, ok := cleanMediaPath(q.Get("path"))
+	cardPath, ok := ingester.CleanMediaPath(q.Get("path"))
 	if !ok {
 		http.Error(w, "invalid path", http.StatusBadRequest)
 		return
@@ -404,9 +393,9 @@ func (t Tool) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "missing or invalid "+hashHeader, http.StatusBadRequest)
 		return
 	}
-	mediaType, reason := classify(cardPath, r.Header.Get("Content-Type"))
+	mediaType, reason := ingester.Classify(cardPath, r.Header.Get("Content-Type"))
 	if reason != "" {
-		if err := t.repo.RecordIgnored(r.Context(), imp.ID, IgnoredFile{Path: cardPath, Reason: reason}); err != nil {
+		if err := t.repo.RecordIgnored(r.Context(), imp.ID, ingester.IgnoredFile{Path: cardPath, Reason: reason}); err != nil {
 			writeRepoError(w, r, "record ignored file", err)
 			return
 		}
@@ -421,7 +410,7 @@ func (t Tool) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		body = readCloser{io.TeeReader(r.Body, head), r.Body}
 	}
 	received, err := t.dir.WritePart(r.Context(), stored, offset, body)
-	if errors.Is(err, ErrOffsetMismatch) {
+	if errors.Is(err, ingester.ErrOffsetMismatch) {
 		http.Error(w, "offset does not match the bytes received", http.StatusConflict)
 		return
 	}
@@ -442,9 +431,9 @@ func (t Tool) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	modifiedAt, _ := strconv.ParseInt(q.Get("modifiedAt"), 10, 64)
-	media := Media{Path: cardPath, Type: mediaType, Size: size, Status: MediaVerified, ModifiedAt: modifiedAt, Hash: serverHash}
+	media := ingester.Media{Path: cardPath, Type: mediaType, Size: size, Status: ingester.MediaVerified, ModifiedAt: modifiedAt, Hash: serverHash}
 	if !strings.EqualFold(serverHash, browserHash) {
-		media.Status, media.Reason = MediaFailed, "hash mismatch"
+		media.Status, media.Reason = ingester.MediaFailed, "hash mismatch"
 		if err := t.dir.RemoveAll(r.Context(), stored); err != nil {
 			serverError(w, r, "remove failed media", err, "path", cardPath)
 			return
@@ -470,7 +459,7 @@ func (t Tool) checkMedia(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid request", http.StatusBadRequest)
 		return
 	}
-	cardPath, ok := cleanMediaPath(req.Path)
+	cardPath, ok := ingester.CleanMediaPath(req.Path)
 	if !ok {
 		http.Error(w, "invalid path", http.StatusBadRequest)
 		return
@@ -481,39 +470,24 @@ func (t Tool) checkMedia(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, "list imports", err)
 		return
 	}
-	if !slices.ContainsFunc(imports, func(imp Import) bool { return imp.ID == id }) {
+	if !slices.ContainsFunc(imports, func(imp ingester.Import) bool { return imp.ID == id }) {
 		http.NotFound(w, r)
 		return
 	}
-	candidates := storedMatches(imports, id, cardPath, req.Size, req.ModifiedAt)
+	candidates := ingester.StoredMatches(imports, id, cardPath, req.Size, req.ModifiedAt)
 	outcome := "upload"
 	switch {
 	case len(candidates) == 0:
 	case req.SHA256 == "":
 		outcome = "hash-needed"
-	case slices.ContainsFunc(candidates, func(m Media) bool { return strings.EqualFold(m.Hash, req.SHA256) }):
+	case slices.ContainsFunc(candidates, func(m ingester.Media) bool { return strings.EqualFold(m.Hash, req.SHA256) }):
 		outcome = "skipped"
-		if err := t.repo.RecordSkipped(r.Context(), id, SkippedFile{Path: cardPath, Size: req.Size}); err != nil {
+		if err := t.repo.RecordSkipped(r.Context(), id, ingester.SkippedFile{Path: cardPath, Size: req.Size}); err != nil {
 			writeRepoError(w, r, "record skipped file", err)
 			return
 		}
 	}
 	httpx.WriteJSON(w, uploadResult{Outcome: outcome})
-}
-
-func storedMatches(imports []Import, exceptID, path string, size, modifiedAt int64) []Media {
-	var out []Media
-	for _, imp := range imports {
-		if imp.ID == exceptID {
-			continue
-		}
-		for _, m := range imp.Media {
-			if m.Status == MediaVerified && m.Path == path && m.Size == size && m.ModifiedAt == modifiedAt && m.Hash != "" {
-				out = append(out, m)
-			}
-		}
-	}
-	return out
 }
 
 func serverError(w http.ResponseWriter, r *http.Request, op string, err error, args ...any) {
@@ -522,17 +496,11 @@ func serverError(w http.ResponseWriter, r *http.Request, op string, err error, a
 }
 
 func writeRepoError(w http.ResponseWriter, r *http.Request, op string, err error) {
-	if errors.Is(err, ErrImportNotFound) || errors.Is(err, ErrCameraNotFound) {
+	if errors.Is(err, ingester.ErrImportNotFound) || errors.Is(err, ingester.ErrCameraNotFound) {
 		http.NotFound(w, r)
 		return
 	}
 	serverError(w, r, op, err)
-}
-
-func newID() string {
-	var b [12]byte
-	_, _ = cryptorand.Read(b[:])
-	return hex.EncodeToString(b[:])
 }
 
 type readCloser struct {

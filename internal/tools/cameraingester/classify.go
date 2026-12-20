@@ -12,7 +12,7 @@ const (
 	reasonProxy       = "proxy"
 )
 
-func validIgnoreReason(r string) bool {
+func ValidIgnoreReason(r string) bool {
 	return r == reasonUnsupported || r == reasonThumbnail || r == reasonProxy
 }
 
@@ -34,7 +34,7 @@ var typeByMime = map[string]string{
 	"application/xml": "xml",
 }
 
-func classify(filePath, contentType string) (mediaType, ignoreReason string) {
+func Classify(filePath, contentType string) (mediaType, ignoreReason string) {
 	for _, seg := range strings.Split(filePath, "/") {
 		switch strings.ToUpper(seg) {
 		case "THMBNL":
@@ -54,7 +54,7 @@ func classify(filePath, contentType string) (mediaType, ignoreReason string) {
 	return "", reasonUnsupported
 }
 
-func cleanMediaPath(p string) (string, bool) {
+func CleanMediaPath(p string) (string, bool) {
 	if p == "" || strings.ContainsAny(p, "\\\x00") {
 		return "", false
 	}

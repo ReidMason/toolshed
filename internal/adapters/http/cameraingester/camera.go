@@ -12,9 +12,8 @@ import (
 	"strings"
 
 	"github.com/ReidMason/toolshed/internal/adapters/http/httpx"
+	ingester "github.com/ReidMason/toolshed/internal/tools/cameraingester"
 )
-
-const unlabelledDirectory = "unlabelled"
 
 type cameraView struct {
 	ID               string   `json:"id"`
@@ -23,7 +22,7 @@ type cameraView struct {
 	LayoutSignatures []string `json:"layoutSignatures"`
 }
 
-func cameraViewOf(c Camera) cameraView {
+func cameraViewOf(c ingester.Camera) cameraView {
 	v := cameraView{ID: c.ID, Name: c.Name, Serials: c.Serials, LayoutSignatures: c.Layouts}
 	if v.Serials == nil {
 		v.Serials = []string{}
@@ -70,8 +69,8 @@ func (t Tool) createCamera(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, "list cameras", err)
 		return
 	}
-	id := newID()
-	c := Camera{ID: id, Name: name, Directory: uniqueDirectory(name, id, existing)}
+	id := ingester.NewID()
+	c := ingester.Camera{ID: id, Name: name, Directory: ingester.UniqueDirectory(name, id, existing)}
 	if err := t.repo.CreateCamera(r.Context(), c); err != nil {
 		serverError(w, r, "create camera", err)
 		return
@@ -99,42 +98,12 @@ func (t Tool) renameCamera(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, cameraViewOf(c))
 }
 
-func uniqueDirectory(name, id string, existing []Camera) string {
-	slug := slugify(name)
-	for _, c := range existing {
-		if c.Directory == slug {
-			return slug + "-" + id[:6]
-		}
-	}
-	return slug
-}
-
-func slugify(name string) string {
-	var b strings.Builder
-	dash := false
-	for _, r := range strings.ToLower(name) {
-		if r < 128 && (r >= 'a' && r <= 'z' || r >= '0' && r <= '9') {
-			if dash && b.Len() > 0 {
-				b.WriteByte('-')
-			}
-			dash = false
-			b.WriteRune(r)
-		} else {
-			dash = true
-		}
-	}
-	if b.Len() == 0 || b.String() == unlabelledDirectory {
-		return "camera"
-	}
-	return b.String()
-}
-
 type identifyResult struct {
 	Camera *cameraView `json:"camera"`
 }
 
 func (t Tool) identifyCamera(w http.ResponseWriter, r *http.Request) {
-	head, err := io.ReadAll(io.LimitReader(r.Body, exifHeadMaxSize))
+	head, err := io.ReadAll(io.LimitReader(r.Body, ingester.ExifHeadMaxSize))
 	if err != nil {
 		http.Error(w, "unreadable body", http.StatusBadRequest)
 		return
@@ -144,12 +113,12 @@ func (t Tool) identifyCamera(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, "list cameras", err)
 		return
 	}
-	var match *Camera
-	if serial, ok := bodySerial(head); ok {
-		match = findCamera(cameras, func(c Camera) bool { return slices.Contains(c.Serials, serial) })
+	var match *ingester.Camera
+	if serial, ok := ingester.BodySerial(head); ok {
+		match = findCamera(cameras, func(c ingester.Camera) bool { return slices.Contains(c.Serials, serial) })
 	}
 	if signature := r.URL.Query().Get("layoutSignature"); match == nil && signature != "" {
-		match = findCamera(cameras, func(c Camera) bool { return slices.Contains(c.Layouts, signature) })
+		match = findCamera(cameras, func(c ingester.Camera) bool { return slices.Contains(c.Layouts, signature) })
 	}
 	result := identifyResult{}
 	if match != nil {
@@ -159,7 +128,7 @@ func (t Tool) identifyCamera(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, result)
 }
 
-func findCamera(cameras []Camera, match func(Camera) bool) *Camera {
+func findCamera(cameras []ingester.Camera, match func(ingester.Camera) bool) *ingester.Camera {
 	if i := slices.IndexFunc(cameras, match); i >= 0 {
 		return &cameras[i]
 	}
@@ -169,17 +138,17 @@ func findCamera(cameras []Camera, match func(Camera) bool) *Camera {
 type headCapture struct{ buf bytes.Buffer }
 
 func (h *headCapture) Write(p []byte) (int, error) {
-	if room := exifHeadMaxSize - h.buf.Len(); room > 0 {
+	if room := ingester.ExifHeadMaxSize - h.buf.Len(); room > 0 {
 		h.buf.Write(p[:min(room, len(p))])
 	}
 	return len(p), nil
 }
 
-func (t Tool) learnSerial(r *http.Request, imp Import, head []byte) {
+func (t Tool) learnSerial(r *http.Request, imp ingester.Import, head []byte) {
 	if imp.CameraID == "" {
 		return
 	}
-	serial, ok := bodySerial(head)
+	serial, ok := ingester.BodySerial(head)
 	if !ok {
 		return
 	}
@@ -188,7 +157,7 @@ func (t Tool) learnSerial(r *http.Request, imp Import, head []byte) {
 	}
 }
 
-func (t Tool) wantsSerial(r *http.Request, imp Import, mediaType string) bool {
+func (t Tool) wantsSerial(r *http.Request, imp ingester.Import, mediaType string) bool {
 	if imp.CameraID == "" || (mediaType != "jpeg" && mediaType != "raw") {
 		return false
 	}
@@ -211,7 +180,7 @@ func (t Tool) relabelImport(w http.ResponseWriter, r *http.Request) {
 		writeRepoError(w, r, "get import", err)
 		return
 	}
-	if imp.Status != StatusComplete {
+	if imp.Status != ingester.StatusComplete {
 		http.Error(w, "import is still in progress", http.StatusConflict)
 		return
 	}
@@ -240,10 +209,10 @@ func (t Tool) relabelImport(w http.ResponseWriter, r *http.Request) {
 
 func (t Tool) cameraDirectory(w http.ResponseWriter, r *http.Request, cameraID string) (string, bool) {
 	if cameraID == "" {
-		return unlabelledDirectory, true
+		return ingester.UnlabelledDirectory, true
 	}
 	cam, err := t.repo.GetCamera(r.Context(), cameraID)
-	if errors.Is(err, ErrCameraNotFound) {
+	if errors.Is(err, ingester.ErrCameraNotFound) {
 		http.Error(w, "unknown camera", http.StatusBadRequest)
 		return "", false
 	}
