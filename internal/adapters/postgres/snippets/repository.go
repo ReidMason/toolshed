@@ -1,4 +1,4 @@
-// Package postgres is the pgx-backed Snippet repository of the Snippets tool.
+// Package postgres is the pgx-backed Snippet repository.
 package postgres
 
 import (

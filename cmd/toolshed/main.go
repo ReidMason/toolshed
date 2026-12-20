@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ReidMason/toolshed/internal/adapters/http"
+	snippetspg "github.com/ReidMason/toolshed/internal/adapters/postgres/snippets"
 	"github.com/ReidMason/toolshed/internal/config"
 	"github.com/ReidMason/toolshed/internal/tools/cameraingester"
 	ingesterpg "github.com/ReidMason/toolshed/internal/tools/cameraingester/postgres"
@@ -19,7 +20,6 @@ import (
 	"github.com/ReidMason/toolshed/internal/tools/files"
 	"github.com/ReidMason/toolshed/internal/tools/files/postgres"
 	"github.com/ReidMason/toolshed/internal/tools/snippets"
-	snippetspg "github.com/ReidMason/toolshed/internal/tools/snippets/postgres"
 	"github.com/ReidMason/toolshed/web"
 )
 
