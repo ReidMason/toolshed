@@ -10,10 +10,10 @@ const (
 	tagExifIFD      = 0x8769
 	tagBodySerial   = 0xA431
 	typeASCII       = 2
-	exifHeadMaxSize = 1 << 20
+	ExifHeadMaxSize = 1 << 20
 )
 
-func bodySerial(head []byte) (string, bool) {
+func BodySerial(head []byte) (string, bool) {
 	tiff, ok := tiffBlock(head)
 	if !ok || len(tiff) < 8 {
 		return "", false

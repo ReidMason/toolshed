@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	ingesterhttp "github.com/ReidMason/toolshed/internal/adapters/http/cameraingester"
 	"github.com/ReidMason/toolshed/internal/tools/cameraingester"
 )
 
@@ -49,7 +50,7 @@ func newIngesterServer(t *testing.T) (*httptest.Server, *cameraingester.MemoryDi
 	t.Helper()
 	dir := cameraingester.NewMemoryDirectory()
 	c := &clock{now: time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)}
-	tool := cameraingester.New(dir, cameraingester.NewMemoryRepository(), cameraingester.WithClock(c.Now))
+	tool := ingesterhttp.New(dir, cameraingester.NewMemoryRepository(), ingesterhttp.WithClock(c.Now))
 	return newTestServer(t, testAssets, tool), dir
 }
 

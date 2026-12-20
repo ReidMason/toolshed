@@ -9,8 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	postgres "github.com/ReidMason/toolshed/internal/adapters/postgres/cameraingester"
 	"github.com/ReidMason/toolshed/internal/tools/cameraingester"
-	"github.com/ReidMason/toolshed/internal/tools/cameraingester/postgres"
 )
 
 func openRepo(t *testing.T) *postgres.Repository {
