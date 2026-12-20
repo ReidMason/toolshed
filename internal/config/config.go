@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/ReidMason/toolshed/internal/adapters/s3"
 	"github.com/ReidMason/toolshed/internal/tools/culling"
-	"github.com/ReidMason/toolshed/internal/tools/files"
 )
 
 type Config struct {
@@ -20,7 +20,7 @@ type Config struct {
 	// DatabaseURL is a Postgres connection string; empty means in-memory storage.
 	DatabaseURL string
 	// S3 is nil when S3_ENDPOINT is unset, in which case Files are kept in memory.
-	S3 *files.S3Config
+	S3 *s3.Config
 	// MediaDir empty means Media is kept in memory.
 	MediaDir string
 	// DataDir is the volume mount for Tools that need disk, each owning a subdirectory; empty disables them.
@@ -73,7 +73,7 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 	}
 	if v := getenv("S3_ENDPOINT"); v != "" {
-		s3 := files.S3Config{Endpoint: v, Bucket: getenv("S3_BUCKET"), AccessKey: getenv("S3_ACCESS_KEY"),
+		s3 := s3.Config{Endpoint: v, Bucket: getenv("S3_BUCKET"), AccessKey: getenv("S3_ACCESS_KEY"),
 			SecretKey: getenv("S3_SECRET_KEY"), Region: getenv("S3_REGION")}
 		if s3.Bucket == "" || s3.AccessKey == "" || s3.SecretKey == "" {
 			errs = append(errs, errors.New("S3_BUCKET, S3_ACCESS_KEY and S3_SECRET_KEY are required when S3_ENDPOINT is set (see README)"))

@@ -1,4 +1,4 @@
-package files
+package s3
 
 import (
 	"context"
@@ -10,8 +10,8 @@ import (
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
 
-// S3Config locates an S3-compatible bucket.
-type S3Config struct {
+// Config locates an S3-compatible bucket.
+type Config struct {
 	Endpoint  string
 	Bucket    string
 	AccessKey string
@@ -20,14 +20,14 @@ type S3Config struct {
 	UseSSL    bool
 }
 
-// S3Store is an ObjectStore backed by an S3-compatible service.
-type S3Store struct {
+// Store is an ObjectStore backed by an S3-compatible service.
+type Store struct {
 	client *minio.Client
 	bucket string
 }
 
-// NewS3Store connects to the service and creates the bucket if it is missing.
-func NewS3Store(ctx context.Context, cfg S3Config) (*S3Store, error) {
+// NewStore connects to the service and creates the bucket if it is missing.
+func NewStore(ctx context.Context, cfg Config) (*Store, error) {
 	client, err := minio.New(cfg.Endpoint, &minio.Options{
 		Creds:        credentials.NewStaticV4(cfg.AccessKey, cfg.SecretKey, ""),
 		Secure:       cfg.UseSSL,
@@ -46,14 +46,14 @@ func NewS3Store(ctx context.Context, cfg S3Config) (*S3Store, error) {
 			return nil, fmt.Errorf("s3 create bucket: %w", err)
 		}
 	}
-	return &S3Store{client: client, bucket: cfg.Bucket}, nil
+	return &Store{client: client, bucket: cfg.Bucket}, nil
 }
 
 // partSize bounds the buffer held per upload; with an unknown length the client would otherwise buffer a 128 MiB part.
 const partSize = 16 << 20
 
 // Put streams r to the object; the unknown length makes the client upload in parts.
-func (s *S3Store) Put(ctx context.Context, key string, r io.Reader) (int64, error) {
+func (s *Store) Put(ctx context.Context, key string, r io.Reader) (int64, error) {
 	info, err := s.client.PutObject(ctx, s.bucket, key, r, -1, minio.PutObjectOptions{PartSize: partSize})
 	if err != nil {
 		return 0, err
@@ -61,7 +61,7 @@ func (s *S3Store) Put(ctx context.Context, key string, r io.Reader) (int64, erro
 	return info.Size, nil
 }
 
-func (s *S3Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+func (s *Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	obj, err := s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
 	if err != nil {
 		return nil, err
@@ -73,7 +73,7 @@ func (s *S3Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	return obj, nil
 }
 
-func (s *S3Store) Delete(ctx context.Context, keys ...string) error {
+func (s *Store) Delete(ctx context.Context, keys ...string) error {
 	var errs []error
 	for _, k := range keys {
 		if err := s.client.RemoveObject(ctx, s.bucket, k, minio.RemoveObjectOptions{}); err != nil {
