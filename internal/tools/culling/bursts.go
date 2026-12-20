@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/ReidMason/toolshed/internal/httpx"
+	"github.com/ReidMason/toolshed/internal/adapters/http/httpx"
 )
 
 // burst numbers are 1-based chronological positions, so they shift when a Scan adds or removes Photos.

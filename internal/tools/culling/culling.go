@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ReidMason/toolshed/internal/httpx"
+	"github.com/ReidMason/toolshed/internal/adapters/http/httpx"
 )
 
 const defaultScanWorkers = 4

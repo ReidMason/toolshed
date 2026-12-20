@@ -3,7 +3,7 @@ package server
 import (
 	"net/http"
 
-	"github.com/ReidMason/toolshed/internal/httpx"
+	"github.com/ReidMason/toolshed/internal/adapters/http/httpx"
 )
 
 func registerHealth(mux *http.ServeMux, version string) {

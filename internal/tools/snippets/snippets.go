@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ReidMason/toolshed/internal/httpx"
+	"github.com/ReidMason/toolshed/internal/adapters/http/httpx"
 	"github.com/ReidMason/toolshed/internal/lib/randname"
 )
 

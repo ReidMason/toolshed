@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ReidMason/toolshed/internal/httpx"
+	"github.com/ReidMason/toolshed/internal/adapters/http/httpx"
 )
 
 var errPhotoNotFound = errors.New("photo not found")

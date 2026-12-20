@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ReidMason/toolshed/internal/httpx"
+	"github.com/ReidMason/toolshed/internal/adapters/http/httpx"
 )
 
 // Tool is the Camera Ingester backend tool.
