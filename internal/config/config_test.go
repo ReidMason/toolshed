@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ReidMason/toolshed/internal/adapters/s3"
 	"github.com/ReidMason/toolshed/internal/config"
-	"github.com/ReidMason/toolshed/internal/tools/files"
 )
 
 func env(vars map[string]string) func(string) string {
@@ -89,7 +89,7 @@ func TestS3ComesFromEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := files.S3Config{Endpoint: "rustfs:9000", Bucket: "files", AccessKey: "a", SecretKey: "s", UseSSL: true}
+	want := s3.Config{Endpoint: "rustfs:9000", Bucket: "files", AccessKey: "a", SecretKey: "s", UseSSL: true}
 	if cfg.S3 == nil || *cfg.S3 != want {
 		t.Fatalf("S3 = %+v", cfg.S3)
 	}

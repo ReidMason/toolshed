@@ -1,4 +1,4 @@
-package files
+package server
 
 import (
 	"archive/zip"
@@ -22,24 +22,25 @@ import (
 
 	"github.com/ReidMason/toolshed/internal/adapters/http/httpx"
 	"github.com/ReidMason/toolshed/internal/lib/randname"
+	"github.com/ReidMason/toolshed/internal/tools/files"
 )
 
-// Tool is the Files backend tool.
-type Tool struct {
-	store ObjectStore
-	repo  Repository
+// FilesTool is the Files backend tool.
+type FilesTool struct {
+	store files.ObjectStore
+	repo  files.Repository
 	now   func() time.Time
 }
 
 // Option customises a Tool.
-type Option func(*Tool)
+type FilesOption func(*FilesTool)
 
-// WithClock overrides the time source used for Bundle creation times.
-func WithClock(now func() time.Time) Option { return func(t *Tool) { t.now = now } }
+// WithFilesClock overrides the time source used for Bundle creation times.
+func WithFilesClock(now func() time.Time) FilesOption { return func(t *FilesTool) { t.now = now } }
 
-// New builds the Files tool over the given storage and repository.
-func New(store ObjectStore, repo Repository, opts ...Option) Tool {
-	t := Tool{store: store, repo: repo, now: time.Now}
+// NewFilesTool builds the Files tool over the given storage and repository.
+func NewFilesTool(store files.ObjectStore, repo files.Repository, opts ...FilesOption) FilesTool {
+	t := FilesTool{store: store, repo: repo, now: time.Now}
 	for _, o := range opts {
 		o(&t)
 	}
@@ -47,10 +48,10 @@ func New(store ObjectStore, repo Repository, opts ...Option) Tool {
 }
 
 // ID is the URL segment the tool is mounted under.
-func (Tool) ID() string { return "files" }
+func (FilesTool) ID() string { return "files" }
 
 // Register adds the tool's routes to its own mux.
-func (t Tool) Register(mux *http.ServeMux) {
+func (t FilesTool) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /bundles", t.createBundle)
 	mux.HandleFunc("GET /bundles", t.listBundles)
 	mux.HandleFunc("GET /bundles/{id}", t.getBundle)
@@ -68,8 +69,8 @@ type bundleView struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-func viewOf(b Bundle) bundleView {
-	return bundleView{ID: b.ID, Name: b.Name, FileCount: len(b.Files), TotalSize: b.totalSize(), CreatedAt: b.CreatedAt}
+func bundleViewOf(b files.Bundle) bundleView {
+	return bundleView{ID: b.ID, Name: b.Name, FileCount: len(b.Files), TotalSize: b.TotalSize(), CreatedAt: b.CreatedAt}
 }
 
 type fileView struct {
@@ -82,24 +83,24 @@ type bundleDetailView struct {
 	Files []fileView `json:"files"`
 }
 
-func (t Tool) getBundle(w http.ResponseWriter, r *http.Request) {
+func (t FilesTool) getBundle(w http.ResponseWriter, r *http.Request) {
 	b, ok := t.findBundle(w, r)
 	if !ok {
 		return
 	}
-	detail := bundleDetailView{bundleView: viewOf(b), Files: make([]fileView, 0, len(b.Files))}
+	detail := bundleDetailView{bundleView: bundleViewOf(b), Files: make([]fileView, 0, len(b.Files))}
 	for _, f := range b.Files {
 		detail.Files = append(detail.Files, fileView{Path: f.Path, Size: f.Size})
 	}
 	httpx.WriteJSON(w, detail)
 }
 
-func (t Tool) downloadFile(w http.ResponseWriter, r *http.Request) {
+func (t FilesTool) downloadFile(w http.ResponseWriter, r *http.Request) {
 	b, ok := t.findBundle(w, r)
 	if !ok {
 		return
 	}
-	idx := slices.IndexFunc(b.Files, func(f File) bool { return f.Path == r.PathValue("path") })
+	idx := slices.IndexFunc(b.Files, func(f files.File) bool { return f.Path == r.PathValue("path") })
 	if idx < 0 {
 		http.NotFound(w, r)
 		return
@@ -107,7 +108,7 @@ func (t Tool) downloadFile(w http.ResponseWriter, r *http.Request) {
 	f := b.Files[idx]
 	body, err := t.store.Get(r.Context(), f.Key)
 	if err != nil {
-		serverError(w, r, "read file", err)
+		filesServerError(w, r, "read file", err)
 		return
 	}
 	defer body.Close()
@@ -117,14 +118,14 @@ func (t Tool) downloadFile(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(w, body)
 }
 
-func (t Tool) downloadZip(w http.ResponseWriter, r *http.Request) {
+func (t FilesTool) downloadZip(w http.ResponseWriter, r *http.Request) {
 	b, ok := t.findBundle(w, r)
 	if !ok {
 		return
 	}
 	first, err := t.store.Get(r.Context(), b.Files[0].Key)
 	if err != nil {
-		serverError(w, r, "open file for zip", err, "path", b.Files[0].Path)
+		filesServerError(w, r, "open file for zip", err, "path", b.Files[0].Path)
 		return
 	}
 	w.Header().Set("Content-Type", "application/zip")
@@ -150,7 +151,7 @@ func (t Tool) downloadZip(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func addToZip(zw *zip.Writer, f File, body io.ReadCloser) error {
+func addToZip(zw *zip.Writer, f files.File, body io.ReadCloser) error {
 	defer body.Close()
 	dst, err := zw.CreateHeader(&zip.FileHeader{Name: f.Path, Method: zip.Deflate})
 	if err != nil {
@@ -160,7 +161,7 @@ func addToZip(zw *zip.Writer, f File, body io.ReadCloser) error {
 	return err
 }
 
-func (t Tool) renameBundle(w http.ResponseWriter, r *http.Request) {
+func (t FilesTool) renameBundle(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name string `json:"name"`
 	}
@@ -182,10 +183,10 @@ func (t Tool) renameBundle(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	httpx.WriteJSON(w, viewOf(b))
+	httpx.WriteJSON(w, bundleViewOf(b))
 }
 
-func (t Tool) deleteBundle(w http.ResponseWriter, r *http.Request) {
+func (t FilesTool) deleteBundle(w http.ResponseWriter, r *http.Request) {
 	b, ok := t.findBundle(w, r)
 	if !ok {
 		return
@@ -196,7 +197,7 @@ func (t Tool) deleteBundle(w http.ResponseWriter, r *http.Request) {
 	}
 	// objects go first: if metadata were deleted first, a store failure would orphan them unreachably
 	if err := t.store.Delete(r.Context(), keys...); err != nil {
-		serverError(w, r, "delete objects", err, "bundle", b.ID)
+		filesServerError(w, r, "delete objects", err, "bundle", b.ID)
 		return
 	}
 	if err := t.repo.Delete(r.Context(), b.ID); err != nil {
@@ -206,53 +207,53 @@ func (t Tool) deleteBundle(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func serverError(w http.ResponseWriter, r *http.Request, op string, err error, args ...any) {
+func filesServerError(w http.ResponseWriter, r *http.Request, op string, err error, args ...any) {
 	slog.ErrorContext(r.Context(), op, append([]any{"error", err}, args...)...)
 	http.Error(w, "internal error", http.StatusInternalServerError)
 }
 
-func (Tool) writeRepoError(w http.ResponseWriter, r *http.Request, op string, err error) {
-	if errors.Is(err, ErrBundleNotFound) {
+func (FilesTool) writeRepoError(w http.ResponseWriter, r *http.Request, op string, err error) {
+	if errors.Is(err, files.ErrBundleNotFound) {
 		http.NotFound(w, r)
 		return
 	}
-	serverError(w, r, op, err)
+	filesServerError(w, r, op, err)
 }
 
-func (t Tool) findBundle(w http.ResponseWriter, r *http.Request) (Bundle, bool) {
+func (t FilesTool) findBundle(w http.ResponseWriter, r *http.Request) (files.Bundle, bool) {
 	b, err := t.repo.Get(r.Context(), r.PathValue("id"))
-	if errors.Is(err, ErrBundleNotFound) {
+	if errors.Is(err, files.ErrBundleNotFound) {
 		http.NotFound(w, r)
-		return Bundle{}, false
+		return files.Bundle{}, false
 	}
 	if err != nil {
-		serverError(w, r, "get bundle", err)
-		return Bundle{}, false
+		filesServerError(w, r, "get bundle", err)
+		return files.Bundle{}, false
 	}
 	return b, true
 }
 
-func (t Tool) listBundles(w http.ResponseWriter, r *http.Request) {
+func (t FilesTool) listBundles(w http.ResponseWriter, r *http.Request) {
 	bundles, err := t.repo.List(r.Context())
 	if err != nil {
-		serverError(w, r, "list bundles", err)
+		filesServerError(w, r, "list bundles", err)
 		return
 	}
 	views := make([]bundleView, 0, len(bundles))
 	for _, b := range bundles {
-		views = append(views, viewOf(b))
+		views = append(views, bundleViewOf(b))
 	}
 	httpx.WriteJSON(w, views)
 }
 
-func (t Tool) createBundle(w http.ResponseWriter, r *http.Request) {
+func (t FilesTool) createBundle(w http.ResponseWriter, r *http.Request) {
 	mr, err := r.MultipartReader()
 	if err != nil {
 		http.Error(w, "expected multipart form", http.StatusBadRequest)
 		return
 	}
-	id := newID()
-	bundle := Bundle{ID: id}
+	id := newBundleID()
+	bundle := files.Bundle{ID: id}
 	committed := false
 	inFlightKey := ""
 	defer func() {
@@ -297,7 +298,7 @@ func (t Tool) createBundle(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "upload failed", http.StatusInternalServerError)
 				return
 			}
-			bundle.Files = append(bundle.Files, File{Path: filePath, Size: size, Key: inFlightKey})
+			bundle.Files = append(bundle.Files, files.File{Path: filePath, Size: size, Key: inFlightKey})
 			inFlightKey = ""
 		}
 	}
@@ -316,13 +317,13 @@ func (t Tool) createBundle(w http.ResponseWriter, r *http.Request) {
 	}
 	bundle.CreatedAt = t.now()
 	if err := t.repo.Create(r.Context(), bundle); err != nil {
-		serverError(w, r, "create bundle", err)
+		filesServerError(w, r, "create bundle", err)
 		return
 	}
 	committed = true
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	httpx.WriteJSON(w, viewOf(bundle))
+	httpx.WriteJSON(w, bundleViewOf(bundle))
 }
 
 type duplicatePathsView struct {
@@ -330,7 +331,7 @@ type duplicatePathsView struct {
 	Paths []string `json:"paths"`
 }
 
-func duplicatePaths(fs []File) []string {
+func duplicatePaths(fs []files.File) []string {
 	seen := map[string]bool{}
 	var dupes []string
 	for _, f := range fs {
@@ -375,7 +376,7 @@ func cleanFilePath(p string) (string, bool) {
 	return strings.Join(kept, "/"), true
 }
 
-func newID() string {
+func newBundleID() string {
 	var b [12]byte
 	_, _ = cryptorand.Read(b[:])
 	return hex.EncodeToString(b[:])

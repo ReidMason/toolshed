@@ -34,7 +34,7 @@ func DefaultTools(repo files.Repository, store files.ObjectStore, snippetRepo sn
 		mediaDir = cameraingester.NewMemoryDirectory()
 	}
 	return []Tool{
-		files.New(store, repo),
+		NewFilesTool(store, repo),
 		snippets.New(snippetRepo),
 		cameraingester.New(mediaDir, importRepo),
 	}
