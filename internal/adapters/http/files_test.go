@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ReidMason/toolshed/internal/adapters/http"
 	"github.com/ReidMason/toolshed/internal/tools/files"
 )
 
@@ -39,7 +40,7 @@ func newFilesServer(t *testing.T) (*httptest.Server, *files.MemoryStore) {
 	t.Helper()
 	store := files.NewMemoryStore()
 	c := &clock{now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
-	tool := files.New(store, files.NewMemoryRepository(), files.WithClock(c.Now))
+	tool := server.NewFilesTool(store, files.NewMemoryRepository(), server.WithFilesClock(c.Now))
 	return newTestServer(t, testAssets, tool), store
 }
 
@@ -186,7 +187,7 @@ func TestDuplicatePathsRejectSaveAndNameTheCollisions(t *testing.T) {
 
 func TestFailedStorageLeavesNoBundleAndNoObjects(t *testing.T) {
 	mem := files.NewMemoryStore()
-	srv := newTestServer(t, testAssets, files.New(&failingStore{MemoryStore: mem}, files.NewMemoryRepository()))
+	srv := newTestServer(t, testAssets, server.NewFilesTool(&failingStore{MemoryStore: mem}, files.NewMemoryRepository()))
 	resp, _ := saveBundle(t, srv, "x", upload{"a", "1"}, upload{"b", "2"}, upload{"c", "3"})
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status = %d", resp.StatusCode)
@@ -198,7 +199,7 @@ func TestFailedStorageLeavesNoBundleAndNoObjects(t *testing.T) {
 
 func TestFailedMetadataSaveDeletesStoredObjects(t *testing.T) {
 	mem := files.NewMemoryStore()
-	srv := newTestServer(t, testAssets, files.New(mem, failingRepo{files.NewMemoryRepository()}))
+	srv := newTestServer(t, testAssets, server.NewFilesTool(mem, failingRepo{files.NewMemoryRepository()}))
 	resp, _ := saveBundle(t, srv, "x", upload{"a", "1"}, upload{"b", "2"})
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status = %d", resp.StatusCode)
@@ -375,7 +376,7 @@ func (s *deleteFailsOnce) Delete(ctx context.Context, keys ...string) error {
 
 func TestFailedObjectDeleteKeepsBundleSoRetryCleansUp(t *testing.T) {
 	mem := files.NewMemoryStore()
-	srv := newTestServer(t, testAssets, files.New(&deleteFailsOnce{MemoryStore: mem}, files.NewMemoryRepository()))
+	srv := newTestServer(t, testAssets, server.NewFilesTool(&deleteFailsOnce{MemoryStore: mem}, files.NewMemoryRepository()))
 	_, created := saveBundle(t, srv, "x", upload{"a.txt", "hello"})
 
 	resp := send(t, srv, http.MethodDelete, "/api/files/bundles/"+created.ID, "")
@@ -410,7 +411,7 @@ func (s getFailsForSuffix) Get(ctx context.Context, key string) (io.ReadCloser, 
 func zipServerFailingOn(t *testing.T, suffix string) (*httptest.Server, string) {
 	t.Helper()
 	store := getFailsForSuffix{MemoryStore: files.NewMemoryStore(), suffix: suffix}
-	srv := newTestServer(t, testAssets, files.New(store, files.NewMemoryRepository()))
+	srv := newTestServer(t, testAssets, server.NewFilesTool(store, files.NewMemoryRepository()))
 	_, created := saveBundle(t, srv, "x", upload{"a.txt", "hello"}, upload{"b.txt", "world"})
 	return srv, created.ID
 }

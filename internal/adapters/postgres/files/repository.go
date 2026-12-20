@@ -1,5 +1,5 @@
-// Package postgres is the pgx-backed Bundle repository of the Files tool.
-package postgres
+// Package filespg is the pgx-backed Bundle repository of the Files tool.
+package filespg
 
 import (
 	"context"

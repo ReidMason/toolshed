@@ -1,4 +1,4 @@
-package files_test
+package s3_test
 
 import (
 	"bytes"
@@ -11,7 +11,7 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 
-	"github.com/ReidMason/toolshed/internal/tools/files"
+	"github.com/ReidMason/toolshed/internal/adapters/s3"
 )
 
 const (
@@ -20,7 +20,7 @@ const (
 	testBucket    = "toolshed-test"
 )
 
-func newS3Store(t *testing.T) *files.S3Store {
+func newS3Store(t *testing.T) *s3.Store {
 	t.Helper()
 	ctx := context.Background()
 	c, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
@@ -40,10 +40,10 @@ func newS3Store(t *testing.T) *files.S3Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := files.S3Config{Endpoint: endpoint, Bucket: testBucket, AccessKey: testAccessKey, SecretKey: testSecretKey}
+	cfg := s3.Config{Endpoint: endpoint, Bucket: testBucket, AccessKey: testAccessKey, SecretKey: testSecretKey}
 	deadline := time.Now().Add(60 * time.Second)
 	for {
-		s, err := files.NewS3Store(ctx, cfg)
+		s, err := s3.NewStore(ctx, cfg)
 		if err == nil {
 			return s
 		}
