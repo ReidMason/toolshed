@@ -175,16 +175,9 @@ func (t SnippetsTool) deleteSnippet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (t SnippetsTool) findSnippet(w http.ResponseWriter, r *http.Request) (snippets.Snippet, bool) {
-	s, err := t.svc.Get(r.Context(), r.PathValue("id"))
-	if errors.Is(err, snippets.ErrSnippetNotFound) {
-		http.NotFound(w, r)
-		return snippets.Snippet{}, false
-	}
-	if err != nil {
+	return findByPathID(w, r, t.svc.Get, snippets.ErrSnippetNotFound, func(err error) {
 		snippetServerError(w, r, "get snippet", err)
-		return snippets.Snippet{}, false
-	}
-	return s, true
+	})
 }
 
 func snippetTooLargeError(w http.ResponseWriter) {

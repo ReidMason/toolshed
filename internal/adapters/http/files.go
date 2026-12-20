@@ -221,16 +221,9 @@ func (FilesTool) writeRepoError(w http.ResponseWriter, r *http.Request, op strin
 }
 
 func (t FilesTool) findBundle(w http.ResponseWriter, r *http.Request) (files.Bundle, bool) {
-	b, err := t.repo.Get(r.Context(), r.PathValue("id"))
-	if errors.Is(err, files.ErrBundleNotFound) {
-		http.NotFound(w, r)
-		return files.Bundle{}, false
-	}
-	if err != nil {
+	return findByPathID(w, r, t.repo.Get, files.ErrBundleNotFound, func(err error) {
 		filesServerError(w, r, "get bundle", err)
-		return files.Bundle{}, false
-	}
-	return b, true
+	})
 }
 
 func (t FilesTool) listBundles(w http.ResponseWriter, r *http.Request) {
