@@ -12,13 +12,14 @@ import (
 
 	"github.com/ReidMason/toolshed/internal/adapters/http"
 	ingesterpg "github.com/ReidMason/toolshed/internal/adapters/postgres/cameraingester"
+	"github.com/ReidMason/toolshed/internal/adapters/http/cullinghttp"
+	cullingpg "github.com/ReidMason/toolshed/internal/adapters/postgres/culling"
 	filespg "github.com/ReidMason/toolshed/internal/adapters/postgres/files"
 	"github.com/ReidMason/toolshed/internal/adapters/s3"
 	snippetspg "github.com/ReidMason/toolshed/internal/adapters/postgres/snippets"
 	"github.com/ReidMason/toolshed/internal/config"
 	"github.com/ReidMason/toolshed/internal/tools/cameraingester"
 	"github.com/ReidMason/toolshed/internal/tools/culling"
-	cullingpg "github.com/ReidMason/toolshed/internal/tools/culling/postgres"
 	"github.com/ReidMason/toolshed/internal/tools/files"
 	"github.com/ReidMason/toolshed/internal/tools/snippets"
 	"github.com/ReidMason/toolshed/web"
@@ -122,7 +123,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		tools = append(tools, cullingTool)
+		tools = append(tools, cullinghttp.New(cullingTool))
 	} else {
 		logger.Warn("DATA_DIR not set, the Culling Tool is not offered")
 	}

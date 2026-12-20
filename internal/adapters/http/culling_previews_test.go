@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ReidMason/toolshed/internal/adapters/http/cullinghttp"
 	"github.com/ReidMason/toolshed/internal/tools/culling"
 )
 
@@ -70,7 +71,7 @@ func previewServer(t *testing.T, vol *fakeVolume, previews *fakePreviewReader) (
 	if err != nil {
 		t.Fatal(err)
 	}
-	return newTestServer(t, testAssets, tool), dataDir
+	return newTestServer(t, testAssets, cullinghttp.New(tool)), dataDir
 }
 
 func photoURL(kind, path string) string {
@@ -260,7 +261,7 @@ func TestFilesWithNanosecondModTimesAreUnchangedAndKeepTheirPreviewsOnceStored(t
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := newTestServer(t, testAssets, tool)
+	srv := newTestServer(t, testAssets, cullinghttp.New(tool))
 
 	scan(t, srv)
 	if res := scan(t, srv); res.Unchanged != 1 || res.Changed != 0 {

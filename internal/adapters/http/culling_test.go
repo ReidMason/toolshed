@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/ReidMason/toolshed/internal/adapters/http"
+	"github.com/ReidMason/toolshed/internal/adapters/http/cullinghttp"
 	"github.com/ReidMason/toolshed/internal/tools/culling"
 	"github.com/ReidMason/toolshed/internal/tools/snippets"
 )
@@ -36,7 +37,7 @@ func TestCullingIsOfferedWhenTheDataDirectoryIsConfigured(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := newTestServer(t, testAssets, server.NewSnippetsTool(snippets.NewService(snippets.NewMemoryRepository())), tool)
+	srv := newTestServer(t, testAssets, server.NewSnippetsTool(snippets.NewService(snippets.NewMemoryRepository())), cullinghttp.New(tool))
 
 	_, body := get(t, srv, "/api/tools")
 	if tools := mountedTools(t, body); !slices.Contains(tools, "culling") || !slices.Contains(tools, "snippets") {
@@ -170,7 +171,7 @@ func cullingServerWithRepo(t *testing.T, vol *fakeVolume, repo culling.Repositor
 	if err != nil {
 		t.Fatal(err)
 	}
-	return newTestServer(t, testAssets, tool)
+	return newTestServer(t, testAssets, cullinghttp.New(tool))
 }
 
 type scanStatus struct {
