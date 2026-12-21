@@ -3,17 +3,13 @@ package culling
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sync"
 	"time"
-
-	"github.com/ReidMason/toolshed/internal/httpx"
 )
 
 const defaultScanWorkers = 4
@@ -86,22 +82,6 @@ func New(dataDir string, opts ...Option) (Tool, error) {
 	return t, nil
 }
 
-// ID is the URL segment the tool is mounted under.
-func (Tool) ID() string { return "culling" }
-
-// Register adds the tool's routes to its own mux.
-func (t Tool) Register(mux *http.ServeMux) {
-	mux.HandleFunc("POST /scan", t.handleStartScan)
-	mux.HandleFunc("GET /scan", t.handleScanStatus)
-	mux.HandleFunc("GET /bursts", t.handleListBursts)
-	mux.HandleFunc("GET /bursts/{number}", t.handleGetBurst)
-	mux.HandleFunc("POST /bursts/{number}/reviewed", t.handleMarkReviewed)
-	mux.HandleFunc("POST /picks", t.handlePick)
-	mux.HandleFunc("DELETE /picks", t.handleUnpick)
-	mux.HandleFunc("GET /photos/preview", t.servePhotoImage(previewFile))
-	mux.HandleFunc("GET /photos/thumbnail", t.servePhotoImage(thumbFile))
-}
-
 func (t Tool) captureTime(ctx context.Context, path string) (time.Time, error) {
 	f, err := t.volume.Open(ctx, path)
 	if err != nil {
@@ -111,26 +91,12 @@ func (t Tool) captureTime(ctx context.Context, path string) (time.Time, error) {
 	return t.reader.CaptureTime(f)
 }
 
-type photoView struct {
-	Path       string    `json:"path"`
-	Companion  string    `json:"companion,omitempty"`
-	CapturedAt time.Time `json:"capturedAt"`
-	Picked     bool      `json:"picked"`
-}
-
-func viewOf(p Photo) photoView {
-	return photoView{Path: p.Path, Companion: p.Companion, CapturedAt: p.CapturedAt, Picked: p.Picked}
-}
-
-func (t Tool) handleStartScan(w http.ResponseWriter, _ *http.Request) {
-	status := t.job.start(func(progress func(processed, total int)) (ScanResult, error) {
+// StartScan begins a Scan in the background unless one is running, and returns its status.
+func (t Tool) StartScan() ScanStatus {
+	return t.job.start(func(progress func(processed, total int)) (ScanResult, error) {
 		return t.scan(context.Background(), progress)
 	})
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(status)
 }
 
-func (t Tool) handleScanStatus(w http.ResponseWriter, _ *http.Request) {
-	httpx.WriteJSON(w, t.job.current())
-}
+// ScanStatus reports the progress of the background Scan.
+func (t Tool) ScanStatus() ScanStatus { return t.job.current() }

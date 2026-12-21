@@ -2,19 +2,16 @@ package culling
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"path"
 	"strings"
 	"time"
-
-	"github.com/ReidMason/toolshed/internal/httpx"
 )
 
-var errPhotoNotFound = errors.New("photo not found")
+// ErrPhotoNotFound is returned when no Photo exists at the requested path.
+var ErrPhotoNotFound = errors.New("photo not found")
 
 // WithSelected replaces the on-disk Selected directory.
 func WithSelected(s Selected) Option { return func(t *Tool) { t.selected = s } }
@@ -25,7 +22,7 @@ func (t Tool) findPhoto(ctx context.Context, photoPath string) (Photo, error) {
 		return Photo{}, err
 	}
 	if !ok {
-		return Photo{}, errPhotoNotFound
+		return Photo{}, ErrPhotoNotFound
 	}
 	return p, nil
 }
@@ -53,7 +50,8 @@ func (t Tool) putUnique(ctx context.Context, src string, mtime time.Time, dir st
 	}
 }
 
-func (t Tool) pick(ctx context.Context, photoPath string) (Photo, error) {
+// Pick copies the Photo and its companion into Selected.
+func (t Tool) Pick(ctx context.Context, photoPath string) (Photo, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	p, err := t.findPhoto(ctx, photoPath)
@@ -89,7 +87,8 @@ func (t Tool) removeCopies(ctx context.Context, copies []string) {
 	}
 }
 
-func (t Tool) unpick(ctx context.Context, photoPath string) (Photo, error) {
+// Unpick removes the Photo's copies from Selected.
+func (t Tool) Unpick(ctx context.Context, photoPath string) (Photo, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	p, err := t.findPhoto(ctx, photoPath)
@@ -104,32 +103,4 @@ func (t Tool) unpick(ctx context.Context, photoPath string) (Photo, error) {
 	p.Picks = nil
 	p.Picked = false
 	return p, t.repo.Save(ctx, p)
-}
-
-func (t Tool) respondPhoto(w http.ResponseWriter, p Photo, err error) {
-	switch {
-	case errors.Is(err, errPhotoNotFound):
-		http.Error(w, "photo not found", http.StatusNotFound)
-	case err != nil:
-		http.Error(w, "pick failed", http.StatusInternalServerError)
-	default:
-		httpx.WriteJSON(w, viewOf(p))
-	}
-}
-
-func (t Tool) handlePick(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Path string `json:"path"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Path == "" {
-		http.Error(w, "path required", http.StatusBadRequest)
-		return
-	}
-	p, err := t.pick(r.Context(), body.Path)
-	t.respondPhoto(w, p, err)
-}
-
-func (t Tool) handleUnpick(w http.ResponseWriter, r *http.Request) {
-	p, err := t.unpick(r.Context(), r.URL.Query().Get("path"))
-	t.respondPhoto(w, p, err)
 }

@@ -38,13 +38,14 @@ web/
         manifest.ts
         ui/
 internal/
-  server/         HTTP server, embeds web build, mounts tool routes
   config/         environment configuration
+  adapters/
+    http/         HTTP server, embeds web build, mounts tool routes, tool handlers
+      tools.go    lists backend tools to register
+    postgres/     pgx repositories + migrations, one package per tool
+    s3/           S3 ObjectStore
   tools/
-    files/        Register(mux) + handlers, ObjectStore/Repository interfaces
-      s3.go       S3 ObjectStore
-      postgres/   pgx Repository + migrations
-  server/tools.go lists backend tools to register
+    files/        domain types, services, ObjectStore/Repository interfaces
 ```
 
 ### Tool registration
@@ -63,7 +64,7 @@ export default {
 
 The shell globs manifests at build time (Vite `import.meta.glob`) and builds the nav, routes, and home grid from them.
 
-Backend: Go cannot glob-discover packages. Each backend tool exposes `Register(mux)` and is listed in `internal/tools/tools.go` (one line per tool, or generated). Routes mount under `/api/<id>`.
+Backend: Go cannot glob-discover packages. Each backend tool exposes an HTTP adapter with `Register(mux)` and is listed in `internal/adapters/http/tools.go` (one line per tool, or generated). Routes mount under `/api/<id>`.
 
 Client-only tools need no backend change.
 
