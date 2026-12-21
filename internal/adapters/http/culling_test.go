@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ReidMason/toolshed/internal/adapters/http"
+	server "github.com/ReidMason/toolshed/internal/adapters/http"
 	"github.com/ReidMason/toolshed/internal/adapters/http/cullinghttp"
 	"github.com/ReidMason/toolshed/internal/tools/culling"
 	"github.com/ReidMason/toolshed/internal/tools/snippets"

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ReidMason/toolshed/internal/adapters/http"
+	server "github.com/ReidMason/toolshed/internal/adapters/http"
 	"github.com/ReidMason/toolshed/internal/tools/snippets"
 )
 

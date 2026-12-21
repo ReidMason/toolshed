@@ -1,4 +1,4 @@
-package filespg_test
+package files_test
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ReidMason/toolshed/internal/adapters/postgres/files"
+	filespg "github.com/ReidMason/toolshed/internal/adapters/postgres/files"
 	"github.com/ReidMason/toolshed/internal/tools/files"
 )
 

@@ -1,4 +1,4 @@
-package postgres_test
+package cameraingester_test
 
 import (
 	"context"

@@ -1,5 +1,5 @@
-// Package cameraingester is the HTTP adapter of the Camera Ingester tool: it imports Media from a card by browser upload.
-package cameraingester
+// Package cameraingesterhttp is the HTTP adapter of the Camera Ingester tool: it imports Media from a card by browser upload.
+package cameraingesterhttp
 
 import (
 	"cmp"

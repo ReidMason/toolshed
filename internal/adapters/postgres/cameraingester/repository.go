@@ -1,5 +1,5 @@
 // Package postgres is the pgx-backed Import repository of the Camera Ingester tool.
-package postgres
+package cameraingester
 
 import (
 	"context"

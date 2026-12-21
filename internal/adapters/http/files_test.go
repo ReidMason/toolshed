@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ReidMason/toolshed/internal/adapters/http"
+	server "github.com/ReidMason/toolshed/internal/adapters/http"
 	"github.com/ReidMason/toolshed/internal/tools/files"
 )
 

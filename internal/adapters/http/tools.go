@@ -3,7 +3,7 @@ package server
 import (
 	"net/http"
 
-	ingesterhttp "github.com/ReidMason/toolshed/internal/adapters/http/cameraingester"
+	"github.com/ReidMason/toolshed/internal/adapters/http/cameraingesterhttp"
 	"github.com/ReidMason/toolshed/internal/adapters/http/httpx"
 	"github.com/ReidMason/toolshed/internal/tools/cameraingester"
 	"github.com/ReidMason/toolshed/internal/tools/files"
@@ -37,7 +37,7 @@ func DefaultTools(repo files.Repository, store files.ObjectStore, snippetRepo sn
 	return []Tool{
 		NewFilesTool(store, repo),
 		NewSnippetsTool(snippets.NewService(snippetRepo)),
-		ingesterhttp.New(mediaDir, importRepo),
+		cameraingesterhttp.New(mediaDir, importRepo),
 	}
 }
 

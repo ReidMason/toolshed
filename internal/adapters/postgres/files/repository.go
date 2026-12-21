@@ -1,5 +1,5 @@
 // Package filespg is the pgx-backed Bundle repository of the Files tool.
-package filespg
+package files
 
 import (
 	"context"

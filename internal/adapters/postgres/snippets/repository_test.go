@@ -1,4 +1,4 @@
-package postgres_test
+package snippets_test
 
 import (
 	"context"
@@ -9,18 +9,18 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ReidMason/toolshed/internal/adapters/postgres/snippets"
+	snippetspg "github.com/ReidMason/toolshed/internal/adapters/postgres/snippets"
 	"github.com/ReidMason/toolshed/internal/tools/snippets"
 )
 
-func openRepo(t *testing.T) *postgres.Repository {
+func openRepo(t *testing.T) *snippetspg.Repository {
 	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
 		t.Skip("TEST_DATABASE_URL not set")
 	}
 	ctx := context.Background()
-	repo, err := postgres.Open(ctx, url)
+	repo, err := snippetspg.Open(ctx, url)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,5 @@
 // Package postgres is the pgx-backed Snippet repository.
-package postgres
+package snippets
 
 import (
 	"context"

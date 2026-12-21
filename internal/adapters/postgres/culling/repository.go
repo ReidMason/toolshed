@@ -1,5 +1,5 @@
 // Package postgres is the pgx-backed Photo repository of the Culling tool.
-package postgres
+package culling
 
 import (
 	"context"

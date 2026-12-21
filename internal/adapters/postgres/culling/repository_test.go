@@ -1,4 +1,4 @@
-package postgres_test
+package culling_test
 
 import (
 	"context"

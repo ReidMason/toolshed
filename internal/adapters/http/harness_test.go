@@ -10,7 +10,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/ReidMason/toolshed/internal/adapters/http"
+	server "github.com/ReidMason/toolshed/internal/adapters/http"
 )
 
 func newTestServer(t *testing.T, assets fstest.MapFS, tools ...server.Tool) *httptest.Server {

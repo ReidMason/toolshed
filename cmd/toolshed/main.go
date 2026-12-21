@@ -10,13 +10,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ReidMason/toolshed/internal/adapters/http"
-	ingesterpg "github.com/ReidMason/toolshed/internal/adapters/postgres/cameraingester"
+	server "github.com/ReidMason/toolshed/internal/adapters/http"
 	"github.com/ReidMason/toolshed/internal/adapters/http/cullinghttp"
+	ingesterpg "github.com/ReidMason/toolshed/internal/adapters/postgres/cameraingester"
 	cullingpg "github.com/ReidMason/toolshed/internal/adapters/postgres/culling"
 	filespg "github.com/ReidMason/toolshed/internal/adapters/postgres/files"
-	"github.com/ReidMason/toolshed/internal/adapters/s3"
 	snippetspg "github.com/ReidMason/toolshed/internal/adapters/postgres/snippets"
+	"github.com/ReidMason/toolshed/internal/adapters/s3"
 	"github.com/ReidMason/toolshed/internal/config"
 	"github.com/ReidMason/toolshed/internal/tools/cameraingester"
 	"github.com/ReidMason/toolshed/internal/tools/culling"
@@ -91,11 +91,11 @@ func run() error {
 
 	var store files.ObjectStore
 	if cfg.S3 != nil {
-		s3, err := s3.NewStore(ctx, *cfg.S3)
+		s3Store, err := s3.NewStore(ctx, *cfg.S3)
 		if err != nil {
 			return err
 		}
-		store = s3
+		store = s3Store
 	} else {
 		logger.Warn("S3_ENDPOINT not set, Files are kept in memory and lost on restart")
 	}
