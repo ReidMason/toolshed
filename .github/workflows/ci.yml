@@ -7,7 +7,7 @@ on:
 
 jobs:
   ci:
-    uses: ReidMason/devkit/.github/workflows/ci.yml@v1
+    uses: ReidMason/devkit/.github/workflows/ci.yml@v2
 
   browser:
-    uses: ReidMason/devkit/.github/workflows/e2e.yml@v1
+    uses: ReidMason/devkit/.github/workflows/e2e.yml@v2
