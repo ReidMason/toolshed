@@ -1,4 +1,4 @@
-devkit := "v1"
+devkit := "v3"
 
 dev:
     #!/usr/bin/env bash
@@ -18,7 +18,7 @@ test:
     pnpm --dir web test
 
 check *args:
-    go run github.com/ReidMason/devkit/cmd/check@{{devkit}} {{args}}
+    go run github.com/ReidMason/devkit/v3/cmd/check@{{devkit}} {{args}}
 
 generate:
     pnpm --dir web install --frozen-lockfile
